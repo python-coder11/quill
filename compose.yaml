@@ -1,0 +1,52 @@
+name: quill
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: quill
+      POSTGRES_USER: quill
+      POSTGRES_PASSWORD: quill
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U quill -d quill']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mail:
+    build: ./tooling/test-mail
+    environment:
+      JAVA_TOOL_OPTIONS: >-
+        -Dgreenmail.smtp.hostname=0.0.0.0
+        -Dgreenmail.smtp.port=3025
+        -Dgreenmail.imap.hostname=0.0.0.0
+        -Dgreenmail.imap.port=3143
+        -Dgreenmail.users=demo:demo@quill.test
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          printf 'QUIT\r\n' | nc -w 2 127.0.0.1 3025 | grep -q '^220' &&
+          printf 'a LOGOUT\r\n' | nc -w 2 127.0.0.1 3143 | grep -q '^\* OK'
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    ports:
+      - '127.0.0.1:3025:3025'
+      - '127.0.0.1:3143:3143'
+volumes:
+  postgres:
+  redis:

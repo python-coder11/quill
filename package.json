@@ -1,0 +1,35 @@
+{
+  "name": "quill",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env scripts/dev.mjs",
+    "db:generate": "pnpm --filter @quill/api db:generate",
+    "db:migrate": "pnpm --filter @quill/api db:migrate",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "pnpm --recursive run build",
+    "db:seed": "pnpm --filter @quill/api db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.0",
+    "globals": "^16.0.0",
+    "imapflow": "^1.7.8",
+    "nodemailer": "^8.0.11",
+    "prettier": "^3.6.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^4.0.0"
+  }
+}

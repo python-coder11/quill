@@ -1,0 +1,20 @@
+{
+  "name": "@quill/email-providers",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@quill/shared": "workspace:*",
+    "imapflow": "^1.0.195",
+    "mailparser": "^3.9.0",
+    "nodemailer": "^8.0.0",
+    "sanitize-html": "^2.17.0",
+    "ipaddr.js": "^2.2.0"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.4.6",
+    "@types/nodemailer": "^7.0.0",
+    "@types/sanitize-html": "^2.16.0"
+  }
+}

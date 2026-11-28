@@ -1,0 +1,273 @@
+@import 'tailwindcss';
+
+:root {
+  font-family: 'Inter Variable', 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  --focus: #9f9bff;
+}
+
+body {
+  margin: 0;
+  background: #101117;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.account-layout {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 45%) minmax(0, 55%);
+  background: #111219;
+  color: #f2f2f8;
+  color-scheme: dark;
+}
+.brand-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 100svh;
+  padding: clamp(1.6rem, 4.7vw, 4.5rem);
+  border-right: 1px solid #2a293d;
+  background: radial-gradient(
+    ellipse at 46% 53%,
+    #3b336d 0%,
+    #262242 34%,
+    #181928 72%,
+    #151620 100%
+  );
+}
+.wordmark {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  font-size: 1.41rem;
+  font-weight: 720;
+  letter-spacing: -0.05em;
+}
+.brand-mark,
+.quill-mark {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 9px;
+  color: #fff;
+  background: linear-gradient(145deg, #9a91ff 2%, #756bf0 56%, #5750c6);
+  box-shadow:
+    inset 0 1px 0 #ffffff55,
+    0 3px 12px #332c865c;
+}
+.brand-mark::before,
+.quill-mark::before {
+  content: '';
+  width: 0.85rem;
+  height: 0.175rem;
+  border-radius: 4px;
+  background: currentColor;
+  box-shadow:
+    0 4px 0 currentColor,
+    0 -4px 0 currentColor;
+  transform: rotate(-40deg);
+}
+.brand-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-image:
+    linear-gradient(90deg, #9994de0d 1px, transparent 1px),
+    linear-gradient(#9994de0d 1px, transparent 1px);
+  background-size: 37px 37px;
+  mask-image: linear-gradient(
+    transparent 3%,
+    black 25%,
+    black 76%,
+    transparent 98%
+  );
+}
+.brand-orbit {
+  position: absolute;
+  width: min(75%, 28rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #a298ff30;
+  box-shadow: 0 0 58px #6562c018;
+}
+.orbit-two {
+  transform: scale(0.8);
+  border-style: dashed;
+}
+.orbit-three {
+  transform: scale(1.2);
+  border-color: #a298ff19;
+}
+.orbit-four {
+  transform: scale(1.4);
+  border-color: #a298ff0e;
+}
+.brand-glyph {
+  position: relative;
+  width: clamp(5.2rem, 14vw, 12.7rem);
+  aspect-ratio: 1;
+  border-radius: 31%;
+  border: 1px solid #b8afff86;
+  background: linear-gradient(145deg, #6054ab, #363060 64%, #2b284e);
+  display: grid;
+  place-content: center;
+  gap: clamp(5px, 1vw, 12px);
+  transform: rotate(-9deg);
+  box-shadow:
+    inset 0 1px 0 #dedaff60,
+    0 22px 65px #140f40ac,
+    0 0 60px #8071ff4b;
+}
+.brand-glyph i {
+  background: #d8d3ff;
+  border-radius: 999px;
+  height: clamp(0.25rem, 0.65vw, 0.55rem);
+  width: clamp(2rem, 5.8vw, 6rem);
+  transform: rotate(-33deg);
+  box-shadow: 0 0 17px #b5a3ff82;
+}
+.brand-glyph i:first-child {
+  width: 75%;
+  justify-self: end;
+}
+.brand-glyph i:last-child {
+  width: 62%;
+}
+.account-panel {
+  display: grid;
+  place-items: center;
+  padding: clamp(1.5rem, 6vw, 6rem);
+}
+.account-card {
+  width: min(100%, 25rem);
+}
+.account-card h1 {
+  margin: 0 0 2rem;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  letter-spacing: -0.068em;
+  line-height: 1.12;
+  font-weight: 680;
+}
+.account-card form {
+  display: grid;
+  gap: 0.55rem;
+}
+.account-card label {
+  font-size: 0.875rem;
+  font-weight: 610;
+}
+.account-card input {
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: 0.68rem;
+  padding: 0.73rem 0.88rem;
+  border: 1px solid #343647;
+  border-radius: 0.63rem;
+  background: #1a1c26;
+  color: #f0f0f7;
+}
+.account-card input::placeholder {
+  color: #8f91a4;
+}
+.hint,
+.switch-mode {
+  color: #afb0c0;
+}
+.hint {
+  font-size: 0.84rem;
+  margin-top: -0.45rem;
+}
+.primary {
+  min-height: 3rem;
+  width: 100%;
+  padding: 0.75rem;
+  margin-top: 0.8rem;
+  border-radius: 0.63rem;
+  background: #8177f6;
+  color: #111020;
+  font-size: 0.92rem;
+  font-weight: 720;
+  box-shadow:
+    inset 0 1px 0 #fff4,
+    0 6px 18px #675af323;
+}
+.primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.switch-mode {
+  margin-top: 1.28rem;
+  font-size: 0.88rem;
+}
+.switch-mode button {
+  color: #b3adff;
+  font-weight: 670;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  padding: 0.4rem 0.15rem;
+}
+.error {
+  margin-top: 0.75rem;
+  color: #ff9aa8;
+  overflow-wrap: anywhere;
+}
+.workspace-error {
+  color: #ffdce2;
+  background: #3a2330;
+  padding: 0.7rem 1rem;
+  border-radius: 0.5rem;
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2;
+}
+
+@media (max-width: 700px) {
+  .account-layout {
+    display: block;
+  }
+  .brand-panel {
+    min-height: 11.2rem;
+    padding: 1.3rem;
+    border-right: 0;
+    border-bottom: 1px solid #303044;
+  }
+  .brand-grid {
+    place-items: center end;
+    padding-right: 14%;
+    mask-image: linear-gradient(90deg, transparent 15%, black 65%);
+  }
+  .brand-orbit {
+    width: 140px;
+    transform: translateX(32px);
+  }
+  .orbit-two {
+    transform: translateX(32px) scale(0.8);
+  }
+  .orbit-three {
+    transform: translateX(32px) scale(1.2);
+  }
+  .orbit-four {
+    transform: translateX(32px) scale(1.4);
+  }
+  .account-panel {
+    padding: 2.55rem 1.5rem 3.25rem;
+  }
+}

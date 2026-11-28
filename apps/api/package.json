@@ -1,0 +1,33 @@
+{
+  "name": "@quill/api",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --packages=external --outfile=dist/index.mjs",
+    "start": "node dist/index.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../../.env src/db/seed.ts"
+  },
+  "dependencies": {
+    "@quill/shared": "workspace:*",
+    "@fastify/cookie": "^11.0.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/swagger": "^9.6.0",
+    "fastify": "^5.6.0",
+    "fastify-type-provider-zod": "^6.1.0",
+    "zod": "^4.1.0",
+    "drizzle-orm": "^0.45.0",
+    "@quill/mail-store": "workspace:*",
+    "@quill/email-providers": "workspace:*",
+    "bullmq": "^5.65.0",
+    "ioredis": "^5.8.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.0",
+    "drizzle-kit": "^0.31.0"
+  }
+}

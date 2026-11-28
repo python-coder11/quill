@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "allowImportingTsExtensions": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "outDir": ".types"
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../shared"
+    }
+  ]
+}
