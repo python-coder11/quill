@@ -104,7 +104,26 @@ mailboxes, set `OPENAI_API_KEY` as a sealed variable on both **api** and
 **worker**. Set matching `OPENAI_CHAT_MODEL` and `OPENAI_EMBEDDING_MODEL`
 values on both services if using models other than the defaults in
 [.env.example](.env.example). Private mailbox AI still requires opt-in in Quill.
-Google and Microsoft OAuth variables are reserved for native provider adapters.
+
+### Optional Gmail and Outlook connections
+
+For Gmail, enable the Gmail API in a Google Cloud project, configure the OAuth
+consent screen, and create a Web application credential. Register
+`<APP_URL>/api/mail/oauth/gmail/callback` as an authorized redirect URI. Add test
+accounts during testing. Google’s restricted-scope requirements apply to external
+production use.
+
+For Outlook and Microsoft 365, create a Microsoft Entra Web app registration
+that supports the account types you intend to accept. Register
+`<APP_URL>/api/mail/oauth/microsoft/callback` as a Web redirect URI and allow
+delegated `User.Read`, `Mail.ReadWrite`, and `Mail.Send`. Some tenants require
+administrator consent.
+
+Set the configured provider’s client ID and secret on both **api** and
+**worker**. The variables are `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`MICROSOFT_CLIENT_ID`, and `MICROSOFT_CLIENT_SECRET`. Seal each secret in
+Railway. Redeploy both services. The provider button appears in **Connect a
+mailbox**. With a test account, verify consent, sync, attachments, and send.
 
 ## 4. Verify
 

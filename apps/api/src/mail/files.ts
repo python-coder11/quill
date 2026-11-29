@@ -1,7 +1,6 @@
+import { connectedProvider } from '@quill/mail-store/providers';
 import {
   attachmentContents,
-  imapProvider,
-  openCredentials,
   parseMessage,
   safeImageType,
 } from '@quill/email-providers';
@@ -49,6 +48,7 @@ async function getParts(db: Database, userId: string, query: PartQuery) {
       mailbox: mailboxAccounts,
       contentKey: messages.contentKey,
       messageId: messages.messageId,
+      nativeId: messages.nativeId,
     })
     .from(attachments)
     .innerJoin(messages, eq(messages.id, attachments.messageId))
@@ -87,53 +87,63 @@ async function loadIncoming(
     row.mailbox.encryptedCredentials &&
     parts.some(({ file }) => !file.content)
   ) {
-    const reader = await imapProvider(
-      openCredentials(row.mailbox.encryptedCredentials, key, row.mailbox.id),
+    const provider = await connectedProvider(
+      db,
+      row.mailbox,
+      key,
       allowLocal,
-    )
-      .openReader()
-      .catch(() => {
+    ).catch(() => {
+      throw new MailProblem(503, 'The attachment is temporarily unavailable.');
+    });
+    if ('changes' in provider) {
+      if (row.nativeId) {
+        const mime = await provider.mime(row.nativeId).catch(() => null);
+        if (mime) buffers = await attachmentContents(mime);
+      }
+    } else {
+      const reader = await provider.openReader().catch(() => {
         throw new MailProblem(
           503,
           'The attachment is temporarily unavailable.',
         );
       });
-    try {
-      for (const { folder, remoteKey } of placements) {
-        try {
-          const uid = Number(remoteKey);
-          if (
-            !Number.isSafeInteger(uid) ||
-            uid <= 0 ||
-            folder.uidValidity === null
-          )
-            continue;
-          if (
-            (await reader.openFolder(folder.remoteKey)).uidValidity !==
-            folder.uidValidity
-          )
-            continue;
-          const [state] = await reader.fetchState([uid]);
-          if (!state) continue;
-          const [source] = await reader.fetchSources([state]);
-          if (!source?.source) continue;
-          const parsed = await parseMessage(
-            source,
-            `${folder.remoteKey}:${folder.uidValidity}:${uid}`,
-          );
-          if (
-            parsed.contentKey !== row.contentKey ||
-            parsed.messageId !== row.messageId
-          )
-            continue;
-          buffers = await attachmentContents(source.source);
-          break;
-        } catch {
-          // The message may have moved while the folder was being selected.
+      try {
+        for (const { folder, remoteKey } of placements) {
+          try {
+            const uid = Number(remoteKey);
+            if (
+              !Number.isSafeInteger(uid) ||
+              uid <= 0 ||
+              folder.uidValidity === null
+            )
+              continue;
+            if (
+              (await reader.openFolder(folder.remoteKey)).uidValidity !==
+              folder.uidValidity
+            )
+              continue;
+            const [state] = await reader.fetchState([uid]);
+            if (!state) continue;
+            const [source] = await reader.fetchSources([state]);
+            if (!source?.source) continue;
+            const parsed = await parseMessage(
+              source,
+              `${folder.remoteKey}:${folder.uidValidity}:${uid}`,
+            );
+            if (
+              parsed.contentKey !== row.contentKey ||
+              parsed.messageId !== row.messageId
+            )
+              continue;
+            buffers = await attachmentContents(source.source);
+            break;
+          } catch {
+            // The message may have moved while the folder was being selected.
+          }
         }
+      } finally {
+        reader.close();
       }
-    } finally {
-      reader.close();
     }
   }
   return parts.flatMap(({ file }) => {

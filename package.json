@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "pnpm --recursive run build",
-    "db:seed": "pnpm --filter @quill/api db:seed"
+    "db:seed": "pnpm --filter @quill/api db:seed",
+    "api:generate": "pnpm --filter @quill/api exec tsx src/openapi.ts > docs/openapi.json && openapi-typescript docs/openapi.json -o packages/api-client/src/generated.ts && prettier --write docs/openapi.json packages/api-client/src/generated.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
@@ -27,6 +28,7 @@
     "globals": "^16.0.0",
     "imapflow": "^1.7.8",
     "nodemailer": "^8.0.11",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.6.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",

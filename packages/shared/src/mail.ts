@@ -1,3 +1,4 @@
+import { mailboxProviderSchema } from './oauth.ts';
 import { z } from 'zod';
 
 const hostname = z
@@ -39,7 +40,7 @@ export const discoveryResultSchema = serverSettingsSchema
 export const mailboxSchema = z.object({
   id: z.uuid(),
   email: z.string(),
-  provider: z.enum(['imap', 'demo']),
+  provider: mailboxProviderSchema,
   syncStatus: z.enum(['queued', 'syncing', 'ready', 'error']),
   syncFolder: z.string().nullable(),
   syncProcessed: z.number().int().nonnegative(),

@@ -1,16 +1,15 @@
 import { wakeSnoozes } from '@quill/mail-store/assistant';
 import { startAiWorker } from './ai.js';
 import { createServer } from 'node:http';
-import {
-  imapProvider,
-  mailboxKey,
-  openCredentials,
-} from '@quill/email-providers';
+import { mailboxKey, ProviderFailure } from '@quill/email-providers';
+import { connectedProvider } from '@quill/mail-store/providers';
+import type { ProviderAccount } from '@quill/mail-store/providers';
 import type { MailboxReader } from '@quill/email-providers';
 import {
   connectDatabase,
   deliverDraft,
   synchronizeMailbox,
+  synchronizeNativeMailbox,
 } from '@quill/mail-store';
 import { drafts, mailboxAccounts } from '@quill/mail-store/schema';
 import {
@@ -22,7 +21,7 @@ import {
   syncJobOptions,
 } from '@quill/shared';
 import { Queue, Worker } from 'bullmq';
-import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 
 const redisUrl = process.env.REDIS_URL;
@@ -71,13 +70,8 @@ async function enqueue(mailboxId: string) {
   await queue.add(mailboxSyncJob, { mailboxId }, syncJobOptions(mailboxId));
 }
 
-function providerFor(account: WatchAccount) {
-  if (!account.encryptedCredentials)
-    throw new Error('Missing mailbox credentials');
-  return imapProvider(
-    openCredentials(account.encryptedCredentials, key, account.id),
-    allowLocalMail,
-  );
+function providerFor(account: ProviderAccount) {
+  return connectedProvider(db, account, key, allowLocalMail);
 }
 
 const worker = new Worker<{ mailboxId: string }>(
@@ -87,7 +81,7 @@ const worker = new Worker<{ mailboxId: string }>(
     const { mailboxId } = job.data;
     const keyFilter = and(
       eq(mailboxAccounts.id, mailboxId),
-      eq(mailboxAccounts.provider, 'imap'),
+      ne(mailboxAccounts.provider, 'demo'),
     );
     const [account] = await db
       .select()
@@ -108,24 +102,40 @@ const worker = new Worker<{ mailboxId: string }>(
 
     let reader: MailboxReader | undefined;
     try {
-      reader = await providerFor(account).openReader();
-      await synchronizeMailbox(db, mailboxId, account.email, reader);
+      const provider = await providerFor(account);
+      let pending = false;
+      if ('changes' in provider) {
+        pending = await synchronizeNativeMailbox(
+          db,
+          mailboxId,
+          account.email,
+          provider,
+        );
+      } else {
+        reader = await provider.openReader();
+        await synchronizeMailbox(db, mailboxId, account.email, reader);
+      }
       await db
         .update(mailboxAccounts)
         .set({
-          syncStatus: 'ready',
-          syncFolder: null,
-          syncProcessed: 0,
-          syncTotal: 0,
+          syncStatus: pending ? 'queued' : 'ready',
+          ...(!pending && { syncFolder: null, syncProcessed: 0, syncTotal: 0 }),
           lastSyncedAt: new Date(),
+          ...(pending && { syncRequestedAt: sql`clock_timestamp()` }),
         })
         .where(keyFilter);
-      ensureWatch(account);
-    } catch {
+      if (account.provider === 'imap') ensureWatch(account);
+    } catch (error) {
       await db
         .update(mailboxAccounts)
         .set({
           syncStatus: 'error',
+          ...(error instanceof ProviderFailure &&
+            error.retryAfter > 0 && {
+              lastAttemptAt: new Date(
+                Date.now() + Math.min(error.retryAfter, 900) * 1000,
+              ),
+            }),
           syncFolder: null,
           syncProcessed: 0,
           syncTotal: 0,
@@ -154,10 +164,7 @@ deliveryWorker.on('failed', () =>
   console.warn('A delivery job could not finish'),
 );
 
-type WatchAccount = Pick<
-  typeof mailboxAccounts.$inferSelect,
-  'id' | 'encryptedCredentials'
->;
+type WatchAccount = ProviderAccount;
 
 const pollInterval = 60_000;
 const schedulerInterval = 15_000;
@@ -218,7 +225,9 @@ async function watch(account: WatchAccount, controller: AbortController) {
     if (updated) await enqueue(updated.id);
   };
   try {
-    reader = await providerFor(account).openReader();
+    const provider = await providerFor(account);
+    if ('changes' in provider) return;
+    reader = await provider.openReader();
     if (controller.signal.aborted) return;
     controller.signal.addEventListener('abort', close, { once: true });
     await reader.watchInbox(() => {
@@ -264,7 +273,7 @@ async function schedule() {
     .from(mailboxAccounts)
     .where(
       and(
-        imap,
+        ne(mailboxAccounts.provider, 'demo'),
         or(
           isNull(mailboxAccounts.lastAttemptAt),
           gt(mailboxAccounts.syncRequestedAt, mailboxAccounts.lastAttemptAt),
@@ -280,6 +289,7 @@ async function schedule() {
     .select({
       id: mailboxAccounts.id,
       encryptedCredentials: mailboxAccounts.encryptedCredentials,
+      provider: mailboxAccounts.provider,
       syncStatus: mailboxAccounts.syncStatus,
     })
     .from(mailboxAccounts)

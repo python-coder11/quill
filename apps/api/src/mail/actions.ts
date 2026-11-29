@@ -1,4 +1,4 @@
-import { imapProvider, openCredentials } from '@quill/email-providers';
+import { connectedProvider } from '@quill/mail-store/providers';
 import type { Database } from '@quill/mail-store';
 import {
   folderMessages,
@@ -90,14 +90,42 @@ export async function archiveThread(
   }
   if (!mailbox.encryptedCredentials)
     throw new MailProblem(409, 'Reconnect this mailbox before archiving.');
-  const reader = await imapProvider(
-    openCredentials(mailbox.encryptedCredentials, key, mailbox.id),
-    allowLocal,
-  )
-    .openReader()
-    .catch(() => {
-      throw new MailProblem(503, 'The mail provider could not be reached.');
-    });
+  const provider = await connectedProvider(db, mailbox, key, allowLocal).catch(
+    () => {
+      throw new MailProblem(
+        503,
+        'Reconnect this mailbox or try again shortly.',
+      );
+    },
+  );
+  if ('changes' in provider) {
+    for (const remoteKey of new Set(
+      placements.map(({ item }) => item.remoteKey),
+    )) {
+      try {
+        await provider.archive(remoteKey);
+      } catch {
+        throw new MailProblem(
+          503,
+          'The provider could not confirm archive. Refresh to check.',
+        );
+      }
+      await db.delete(folderMessages).where(
+        and(
+          eq(folderMessages.mailboxId, mailbox.id),
+          eq(folderMessages.remoteKey, remoteKey),
+          inArray(
+            folderMessages.folderId,
+            placements.map(({ folder }) => folder.id),
+          ),
+        ),
+      );
+    }
+    return mailbox;
+  }
+  const reader = await provider.openReader().catch(() => {
+    throw new MailProblem(503, 'The mail provider could not be reached.');
+  });
   try {
     for (const [folderId, group] of Map.groupBy(
       placements,

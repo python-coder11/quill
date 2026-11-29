@@ -1,6 +1,13 @@
-import { parseMessage } from '@quill/email-providers';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  nativeCursorSchema,
+  parseMessage,
+  ProviderFailure,
+} from '@quill/email-providers';
 import type {
   MailboxReader,
+  NativeCursor,
+  NativeProvider,
   ProviderFolder,
   SyncedMessage,
 } from '@quill/email-providers';
@@ -184,6 +191,7 @@ async function saveMessage(
   mailboxId: string,
   mailboxEmail: string,
   item: SyncedMessage,
+  nativeId?: string,
 ) {
   const [prior] = await tx
     .select({ id: messages.id })
@@ -207,7 +215,7 @@ async function saveMessage(
   const { attachments: parts, ...fields } = item;
   const [message] = await tx
     .insert(messages)
-    .values({ mailboxId, threadId, ...fields })
+    .values({ mailboxId, threadId, nativeId, ...fields })
     .returning({ id: messages.id });
   if (!message) throw new Error('Message insertion did not return an ID');
   if (parts.length)
@@ -385,9 +393,21 @@ export async function synchronizeMailbox(
   for (const folder of remote)
     await syncFolder(db, mailboxId, mailboxEmail, reader, folder);
 
+  await finishMailboxSync(
+    db,
+    mailboxId,
+    remote.map((folder) => folder.key),
+  );
+}
+
+async function finishMailboxSync(
+  db: Database,
+  mailboxId: string,
+  keys: string[],
+) {
   // Keep logical messages through the full pass so a destination folder can
   // reuse their IDs even if the source membership was already removed.
-  const names = new Set(remote.map((folder) => folder.key));
+  const names = new Set(keys);
   await db.transaction(async (tx) => {
     const local = await tx
       .select({ id: folders.id, key: folders.remoteKey })
@@ -462,4 +482,226 @@ export async function synchronizeMailbox(
         (${threads.latestMessageAt} is distinct from summary.latest_at or ${threads.subject} is distinct from summary.subject)
     `);
   });
+}
+
+export async function synchronizeNativeMailbox(
+  db: Database,
+  mailboxId: string,
+  mailboxEmail: string,
+  reader: NativeProvider,
+) {
+  const catalog = await reader.catalog();
+  if (!catalog.folders.some((folder) => folder.role === 'inbox'))
+    throw new Error('Provider did not list Inbox');
+  const [account] = await db
+    .select({ cursors: mailboxAccounts.providerCursors })
+    .from(mailboxAccounts)
+    .where(eq(mailboxAccounts.id, mailboxId));
+  if (!account) return false;
+  const raw = account.cursors;
+  const cursors = new Map<string, NativeCursor>();
+  if (raw && typeof raw === 'object') {
+    for (const [collection, cursor] of Object.entries(raw)) {
+      if (!catalog.collections.includes(collection)) continue;
+      const parsed = nativeCursorSchema.safeParse(cursor);
+      if (parsed.success) cursors.set(collection, parsed.data);
+    }
+  }
+  const local = await db
+    .insert(folders)
+    .values(
+      catalog.folders.map((folder) => ({
+        mailboxId,
+        remoteKey: folder.key,
+        name: folder.name,
+        role: folder.role,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [folders.mailboxId, folders.remoteKey],
+      set: { name: sql`excluded.name`, role: sql`excluded.role` },
+    })
+    .returning();
+  const byKey = new Map(local.map((folder) => [folder.remoteKey, folder]));
+  const order = [...catalog.collections].sort(
+    (a, b) =>
+      Number(byKey.get(b)?.role === 'inbox') -
+      Number(byKey.get(a)?.role === 'inbox'),
+  );
+  let unfinished = false;
+  let processed = 0;
+  for (const collection of order) {
+    let cursor = cursors.get(collection) ?? {
+      token: null,
+      epoch: randomUUID(),
+    };
+    for (let round = 0; round < (catalog.wholeMailbox ? 3 : 1); round++) {
+      let page;
+      try {
+        page = await reader.changes(collection, cursor);
+      } catch (error) {
+        if (
+          !(error instanceof ProviderFailure) ||
+          !cursor.token ||
+          (error.status !== 404 && error.status !== 410)
+        )
+          throw error;
+        cursor = { token: null, epoch: randomUUID() };
+        page = await reader.changes(collection, cursor);
+      }
+      // Resolve media outside the transaction and fetch MIME only for newly discovered IDs.
+      const ids = [...new Set(page.changes.map((change) => change.id))];
+      const prior = ids.length
+        ? await db
+            .select({ id: messages.id, nativeId: messages.nativeId })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.mailboxId, mailboxId),
+                inArray(messages.nativeId, ids),
+              ),
+            )
+        : [];
+      const known = new Map(prior.map((row) => [row.nativeId, row.id]));
+      const missing = [
+        ...new Map(
+          page.changes
+            .filter(
+              (change) =>
+                !change.removed &&
+                !known.has(change.id) &&
+                change.destinations.some((destination) =>
+                  byKey.has(destination),
+                ),
+            )
+            .map((change) => [change.id, change]),
+        ).values(),
+      ];
+      const acquired = new Map<string, SyncedMessage>();
+      for (const batch of batches(missing, 4))
+        await Promise.all(
+          batch.map(async (change) => {
+            let mime: Buffer | null;
+            try {
+              mime =
+                (change.size ?? 0) > 24 * 1024 * 1024
+                  ? null
+                  : await reader.mime(change.id);
+            } catch (error) {
+              if (error instanceof ProviderFailure && error.status === 404)
+                return;
+              throw error;
+            }
+            const date = Number.isFinite(+change.receivedAt)
+              ? change.receivedAt
+              : new Date();
+            const parsed = await parseMessage(
+              { uid: 1, source: mime, receivedAt: date },
+              change.id,
+            );
+            parsed.contentKey = createHash('sha256')
+              .update('native:' + change.id)
+              .digest('hex');
+            acquired.set(change.id, parsed);
+          }),
+        );
+      const nativeScope = catalog.wholeMailbox
+        ? local.map((folder) => folder.id)
+        : [byKey.get(collection)!.id];
+      cursors.set(collection, page.cursor);
+      processed += page.changes.length;
+      await db.transaction(async (tx) => {
+        for (const change of page.changes) {
+          const parsed = acquired.get(change.id);
+          let localId = known.get(change.id);
+          if (!change.removed && !localId && parsed) {
+            localId = await saveMessage(
+              tx,
+              mailboxId,
+              mailboxEmail,
+              parsed,
+              change.id,
+            );
+            known.set(change.id, localId);
+          }
+          const destinations = change.removed
+            ? []
+            : change.destinations.flatMap((key) => {
+                const folder = byKey.get(key);
+                return folder ? [folder.id] : [];
+              });
+          // Gmail changes describe the entire message label set. Graph reports
+          // removals only for the collection currently being reconciled.
+          const removed = nativeScope.filter(
+            (folderId) => !destinations.includes(folderId),
+          );
+          if (removed.length)
+            await tx
+              .delete(folderMessages)
+              .where(
+                and(
+                  eq(folderMessages.mailboxId, mailboxId),
+                  eq(folderMessages.remoteKey, change.id),
+                  inArray(folderMessages.folderId, removed),
+                ),
+              );
+          if (localId && destinations.length) {
+            await tx
+              .update(messages)
+              .set({ orphanedAt: null })
+              .where(eq(messages.id, localId));
+            for (const folderId of destinations)
+              await tx
+                .insert(folderMessages)
+                .values({
+                  mailboxId,
+                  folderId,
+                  messageId: localId,
+                  remoteKey: change.id,
+                  flags: change.flags,
+                  seen: seen(change.flags),
+                  nativeSyncEpoch: cursor.epoch,
+                })
+                .onConflictDoUpdate({
+                  target: [folderMessages.folderId, folderMessages.remoteKey],
+                  set: {
+                    flags: change.flags,
+                    seen: seen(change.flags),
+                    nativeSyncEpoch: cursor.epoch ?? null,
+                  },
+                });
+          }
+        }
+        if (cursor.epoch && !page.more) {
+          await tx
+            .delete(folderMessages)
+            .where(
+              and(
+                eq(folderMessages.mailboxId, mailboxId),
+                inArray(folderMessages.folderId, nativeScope),
+                sql`${folderMessages.nativeSyncEpoch} is distinct from ${cursor.epoch}::uuid`,
+              ),
+            );
+        }
+        await tx
+          .update(mailboxAccounts)
+          .set({
+            providerCursors: Object.fromEntries(cursors),
+            syncFolder: byKey.get(collection)?.name ?? 'Gmail',
+            syncProcessed: processed,
+            syncTotal: page.more ? processed + 1 : processed,
+          })
+          .where(eq(mailboxAccounts.id, mailboxId));
+      });
+      cursor = page.cursor;
+      if (!page.more) break;
+      if (round === (catalog.wholeMailbox ? 2 : 0)) unfinished = true;
+    }
+  }
+  await finishMailboxSync(
+    db,
+    mailboxId,
+    catalog.folders.map((folder) => folder.key),
+  );
+  return unfinished;
 }

@@ -42,7 +42,13 @@ export const authRoutes: FastifyPluginAsyncZod<Options> = async (
   app.post(
     '/signup',
     {
-      config: { rateLimit: { max: 8, timeWindow: '1 minute' } },
+      config: {
+        rateLimit: {
+          max: 8,
+          timeWindow: '1 minute',
+          keyGenerator: (request) => request.ip,
+        },
+      },
       schema: {
         body: credentialsSchema,
         response: {
@@ -85,7 +91,13 @@ export const authRoutes: FastifyPluginAsyncZod<Options> = async (
   app.post(
     '/login',
     {
-      config: { rateLimit: { max: 12, timeWindow: '1 minute' } },
+      config: {
+        rateLimit: {
+          max: 12,
+          timeWindow: '1 minute',
+          keyGenerator: (request) => request.ip,
+        },
+      },
       schema: {
         body: credentialsSchema,
         response: {

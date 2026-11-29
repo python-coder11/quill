@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
     "./ai": "./src/ai.ts",
-    "./assistant": "./src/assistant.ts"
+    "./assistant": "./src/assistant.ts",
+    "./providers": "./src/providers.ts"
   },
   "dependencies": {
     "@quill/shared": "workspace:*",

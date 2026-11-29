@@ -11,8 +11,8 @@ export function mailboxKey(value: string | undefined) {
   return Buffer.from(value, 'hex');
 }
 
-export function sealCredentials(
-  credentials: MailboxConnection,
+export function sealSecret(
+  credentials: unknown,
   key: Buffer,
   mailboxId: string,
 ) {
@@ -30,11 +30,7 @@ export function sealCredentials(
     .join('.');
 }
 
-export function openCredentials(
-  stored: string,
-  key: Buffer,
-  mailboxId: string,
-) {
+export function openSecret(stored: string, key: Buffer, mailboxId: string) {
   const [version, nonce, tag, data, extra] = stored.split('.');
   if (version !== 'v1' || !nonce || !tag || !data || extra !== undefined) {
     throw new Error('Unsupported credential envelope');
@@ -51,5 +47,20 @@ export function openCredentials(
     decipher.update(Buffer.from(data, 'base64url')),
     decipher.final(),
   ]);
-  return connectMailboxSchema.parse(JSON.parse(decoded.toString('utf8')));
+  return JSON.parse(decoded.toString('utf8')) as unknown;
+}
+
+export function sealCredentials(
+  credentials: MailboxConnection,
+  key: Buffer,
+  mailboxId: string,
+) {
+  return sealSecret(credentials, key, mailboxId);
+}
+export function openCredentials(
+  stored: string,
+  key: Buffer,
+  mailboxId: string,
+) {
+  return connectMailboxSchema.parse(openSecret(stored, key, mailboxId));
 }

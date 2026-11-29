@@ -11,7 +11,7 @@ export async function mailRequest<T>(
     cache: 'no-store',
     ...options,
   });
-  const payload: unknown = await result.json();
+  const payload: unknown = await result.json().catch(() => null);
   if (!result.ok) {
     const error = errorSchema.safeParse(payload);
     throw new Error(

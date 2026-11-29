@@ -1,3 +1,4 @@
+import { ProviderFailure } from '@quill/email-providers';
 import {
   attachmentContents,
   makeMime,
@@ -81,6 +82,8 @@ export async function composePreferences(db: Database, userId: string) {
 }
 
 function knownRejection(error: unknown) {
+  if (error instanceof ProviderFailure)
+    return error.status >= 400 && error.status < 500;
   if (!error || typeof error !== 'object' || !('code' in error)) return false;
   return (
     ['EAUTH', 'EENVELOPE', 'EDNS', 'ECONNECTION', 'ETLS'].includes(
@@ -196,7 +199,11 @@ async function saveDemoMessage(
 export async function deliverDraft(
   db: Database,
   draftId: string,
-  providerFor: (account: typeof mailboxAccounts.$inferSelect) => EmailProvider,
+  providerFor: (
+    account: typeof mailboxAccounts.$inferSelect,
+  ) =>
+    | Pick<EmailProvider, 'send' | 'copySent'>
+    | Promise<Pick<EmailProvider, 'send' | 'copySent'>>,
 ) {
   // The claim and the undo operation compete on the same durable row. A job
   // replay can never issue SMTP for a draft it did not claim.
@@ -274,7 +281,7 @@ export async function deliverDraft(
       return;
     }
 
-    const provider = providerFor(account);
+    const provider = await providerFor(account);
     transportStarted = true;
     const result = await provider.send(outgoing);
     const now = new Date();

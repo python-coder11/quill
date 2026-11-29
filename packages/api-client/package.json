@@ -1,0 +1,10 @@
+{
+  "name": "@quill/api-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  }
+}

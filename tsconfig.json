@@ -21,6 +21,9 @@
     },
     {
       "path": "./apps/web/tsconfig.check.json"
+    },
+    {
+      "path": "./packages/api-client"
     }
   ]
 }

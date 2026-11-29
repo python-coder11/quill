@@ -82,7 +82,7 @@ function createQuotedBody(signature: string, quote: string) {
 
 export const composeRoutes: FastifyPluginAsyncZod<{
   db: Database;
-  queue: Queue;
+  queue: Pick<Queue, 'add' | 'remove'>;
   encryptionKey: Buffer;
   allowLocalMail: boolean;
 }> = async (app, { db, queue, encryptionKey, allowLocalMail }) => {

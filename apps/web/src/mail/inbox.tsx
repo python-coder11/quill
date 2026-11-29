@@ -56,6 +56,7 @@ import {
   Send,
   Sun,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createStore, useStore } from 'zustand';
@@ -143,6 +144,7 @@ function Workspace({
   );
   const { pane, scope, selected } = useStore(nav);
   const [connect, setConnect] = useState(false);
+  const [oauthNotice, setOAuthNotice] = useState<string>();
   const [view, setView] = useState<'inbox' | 'drafts' | 'outbox'>('inbox');
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
@@ -164,6 +166,23 @@ function Workspace({
   const [citedMessage, setCitedMessage] = useState<string>();
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const result = params.get('mailbox-oauth');
+    if (result === 'connected' || result === 'retry') {
+      setOAuthNotice(
+        result === 'connected'
+          ? 'Mailbox connected. Sync will start automatically.'
+          : 'Mailbox authorization could not be completed. Open Connect to try again.',
+      );
+      params.delete('mailbox-oauth');
+      const search = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname +
+          (search ? '?' + search : '') +
+          window.location.hash,
+      );
+    }
     const id = params.get('thread');
     const message = params.get('message');
     const valid = (value: string | null): value is string =>
@@ -357,7 +376,7 @@ function Workspace({
         : (overview.data?.mailboxes ?? []);
       await Promise.all(
         mailboxes
-          .filter(({ provider }) => provider === 'imap')
+          .filter(({ provider }) => provider !== 'demo')
           .map(({ id }) =>
             mailRequest(`/accounts/${id}/sync`, okSchema, { method: 'POST' }),
           ),
@@ -772,6 +791,18 @@ function Workspace({
                     <ChevronRight size={14} />
                   )}
                 </button>
+                {active &&
+                  mailbox.syncStatus === 'error' &&
+                  mailbox.provider !== 'demo' &&
+                  mailbox.provider !== 'imap' && (
+                    <button
+                      className="nav-button"
+                      type="button"
+                      onClick={() => setConnect(true)}
+                    >
+                      Reconnect mailbox
+                    </button>
+                  )}
                 {active && (
                   <AccountFolders
                     folders={scopedFolders}
@@ -1245,6 +1276,19 @@ function Workspace({
         </button>
       </nav>
 
+      {oauthNotice && (
+        <div className="workspace-notice" role="status">
+          <span>{oauthNotice}</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Dismiss mailbox status"
+            onClick={() => setOAuthNotice(undefined)}
+          >
+            <X size={17} />
+          </button>
+        </div>
+      )}
       {assistant && (
         <AssistantPanel
           initial={assistant}

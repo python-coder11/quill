@@ -19,6 +19,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm api:generate
+      - run: git diff --exit-code -- docs/openapi.json packages/api-client/src/generated.ts
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -4,8 +4,11 @@ import {
   connectMailboxSchema,
   discoveryResultSchema,
   mailboxSchema,
+  oauthOptionsSchema,
+  oauthStartSchema,
 } from '@quill/shared';
-import type { Endpoint, Mailbox } from '@quill/shared';
+import type { Endpoint, Mailbox, OAuthProvider } from '@quill/shared';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDownToLine, MailPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -85,6 +88,39 @@ export function ConnectDialog({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const discoveryRequest = useRef(0);
+  const oauth = useQuery({
+    queryKey: ['oauth-options'],
+    queryFn: ({ signal }) =>
+      mailRequest('/oauth/options', oauthOptionsSchema, { signal }),
+    staleTime: 60_000,
+  });
+
+  async function startOAuth(provider: OAuthProvider) {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await mailRequest(
+        `/oauth/${provider}/start`,
+        oauthStartSchema,
+        { method: 'POST' },
+      );
+      const url = new URL(response.url);
+      const host =
+        provider === 'gmail'
+          ? 'accounts.google.com'
+          : 'login.microsoftonline.com';
+      if (url.hostname !== host)
+        throw new Error('Mailbox authorization could not start.');
+      window.location.assign(url.href);
+    } catch (problem) {
+      setError(
+        problem instanceof Error
+          ? problem.message
+          : 'Mailbox authorization could not start.',
+      );
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     const node = dialog.current;
@@ -181,7 +217,7 @@ export function ConnectDialog({
         </span>
         <div>
           <h2 id="connect-title">Connect a mailbox</h2>
-          <p>Use the IMAP and SMTP settings from your provider.</p>
+          <p>Choose a provider or use IMAP and SMTP.</p>
         </div>
         <button
           className="icon-button"
@@ -193,6 +229,30 @@ export function ConnectDialog({
           <X size={19} />
         </button>
       </header>
+      {(oauth.data?.gmail || oauth.data?.microsoft) && (
+        <div className="connect-providers">
+          {oauth.data.gmail && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={loading}
+              onClick={() => void startOAuth('gmail')}
+            >
+              Continue with Gmail
+            </button>
+          )}
+          {oauth.data.microsoft && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={loading}
+              onClick={() => void startOAuth('microsoft')}
+            >
+              Continue with Outlook
+            </button>
+          )}
+        </div>
+      )}
       <form className="dialog-form" onSubmit={(event) => void connect(event)}>
         <fieldset className="connection-fields" disabled={loading}>
           <div className="discovery-field">

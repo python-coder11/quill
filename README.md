@@ -45,11 +45,8 @@ SMTP username and password. Use the app password provided by your mail
 service when required.
 
 Quill verifies credentials on both servers before saving the account. Phase 1
-supports password-based IMAP and SMTP with TLS. Some providers, particularly
-Microsoft 365 and organizations using Google Workspace, enforce OAuth or
-disable SMTP authentication. Settings discovery will still show a suggested
-configuration for known domains, and connection will fail when the provider
-requires OAuth.
+supports password-based IMAP and SMTP with TLS. Gmail and Microsoft OAuth are
+available when their application credentials are configured.
 
 For the local GreenMail mailbox, set `ALLOW_LOCAL_MAIL=true` in `.env` and
 restart `pnpm dev`. Use `demo@quill.test` as the mailbox email,
@@ -205,7 +202,15 @@ back to the selected deadline otherwise. Undoing an automated resurface pauses
 it for at least another day. Regret Guard reviews saved drafts without sending
 them. Its suggested wording is editable and the sender makes the final call.
 
-## Next phase
+## Native mail providers and iPhone groundwork
 
-Phase 5 adds Gmail and Microsoft OAuth, performance and security hardening,
-and a generated client and plan for iOS.
+Gmail and Outlook can connect by OAuth when their application credentials are
+configured. Follow the [deployment instructions](DEPLOY.md) for provider setup.
+Gmail sync uses history checkpoints and Microsoft Graph uses folder delta
+links. Google Workspace verification and Microsoft tenant consent depend on
+your provider registration. Large Microsoft MIME sends may exceed Graph’s
+single-request size limit. Existing IMAP/SMTP connections remain available.
+
+The API publishes its [OpenAPI document](https://web-production-1e554805.up.railway.app/api/openapi.json).
+Use `pnpm api:generate` to refresh the checked-in contract and typed TypeScript
+client. See the [iPhone plan](docs/ios.md) and [security checklist](SECURITY.md).

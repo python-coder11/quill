@@ -1,3 +1,4 @@
+import { mailboxProviderSchema } from '@quill/shared';
 import { assistantInboxFilter } from '@quill/mail-store/assistant';
 import { readSummaries } from '@quill/mail-store/ai';
 import { sanitizeEmailHtml } from '@quill/email-providers';
@@ -40,12 +41,11 @@ export const mailboxColumns = {
 export function publicMailbox(
   row: Pick<typeof mailboxAccounts.$inferSelect, keyof typeof mailboxColumns>,
 ): Mailbox {
-  if (row.provider !== 'imap' && row.provider !== 'demo')
-    throw new Error('Unsupported mailbox provider');
+  const provider = mailboxProviderSchema.parse(row.provider);
   return {
     id: row.id,
     email: row.email,
-    provider: row.provider,
+    provider,
     syncStatus: row.syncStatus,
     syncFolder: row.syncFolder,
     syncProcessed: row.syncProcessed,
@@ -62,7 +62,7 @@ export async function mailboxOverview(db: Database, userId: string) {
       .where(
         and(
           eq(mailboxAccounts.userId, userId),
-          inArray(mailboxAccounts.provider, ['imap', 'demo']),
+          inArray(mailboxAccounts.provider, mailboxProviderSchema.options),
         ),
       )
       .orderBy(asc(mailboxAccounts.createdAt), asc(mailboxAccounts.id)),
@@ -117,9 +117,7 @@ export async function listThreads(
     .select({
       id: threads.id,
       mailboxId: threads.mailboxId,
-      sender: sql<string>`(array_agg(${messages.sender} order by ${messages.receivedAt} desc, ${messages.id} desc))[1]`,
       subject: threads.subject,
-      preview: sql<string>`(array_agg(left(${messages.bodyText}, 220) order by ${messages.receivedAt} desc, ${messages.id} desc))[1]`,
       latestAt: latest.mapWith(messages.receivedAt),
       messageCount: sql<number>`count(distinct ${messages.id})`.mapWith(Number),
       unread: sql<boolean>`bool_or(not ${folderMessages.seen})`,
@@ -139,13 +137,30 @@ export async function listThreads(
     .orderBy(desc(latest), desc(threads.id))
     .limit(size + 1);
   const page = rows.slice(0, size);
-  const summaries = await readSummaries(
-    db,
-    userId,
-    page.map(({ id }) => id),
-  );
+  const ids = page.map(({ id }) => id);
+  if (!ids.length) return { items: [], nextCursor: null };
+  // Limit body extraction and sorts to the visible page instead of the whole mailbox.
+  const [snippets, summaries] = await Promise.all([
+    db
+      .selectDistinctOn([threads.id], {
+        id: threads.id,
+        sender: messages.sender,
+        preview: sql<string>`left(${messages.bodyText},220)`,
+      })
+      .from(threads)
+      .innerJoin(mailboxAccounts, eq(mailboxAccounts.id, threads.mailboxId))
+      .innerJoin(messages, eq(messages.threadId, threads.id))
+      .innerJoin(folderMessages, eq(folderMessages.messageId, messages.id))
+      .innerJoin(folders, eq(folders.id, folderMessages.folderId))
+      .where(and(...scope, inArray(threads.id, ids)))
+      .orderBy(threads.id, desc(messages.receivedAt), desc(messages.id)),
+    readSummaries(db, userId, ids),
+  ]);
+  const byThread = new Map(snippets.map((row) => [row.id, row]));
   const items = page.map((row) => ({
     ...row,
+    sender: byThread.get(row.id)?.sender ?? 'Unknown sender',
+    preview: byThread.get(row.id)?.preview ?? '',
     summary: summaries.get(row.id),
     latestAt: row.latestAt.toISOString(),
   }));

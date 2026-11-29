@@ -76,6 +76,7 @@ export const mailboxAccounts = pgTable(
     lastSyncedAt: date('last_synced_at'),
     lastAttemptAt: date('last_attempt_at'),
     syncRequestedAt: date('sync_requested_at'),
+    providerCursors: jsonb('provider_cursors'),
     createdAt: date('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -142,6 +143,7 @@ export const messages = pgTable(
     threadId: uuid('thread_id').notNull(),
     messageId: text('message_id'),
     contentKey: text('content_key'),
+    nativeId: text('native_id'),
     inReplyTo: text('in_reply_to'),
     references: text('references')
       .array()
@@ -176,6 +178,7 @@ export const messages = pgTable(
     }).onDelete('cascade'),
     unique().on(table.mailboxId, table.id),
     unique().on(table.mailboxId, table.contentKey),
+    unique().on(table.mailboxId, table.nativeId),
     index('messages_reply_idx').on(table.mailboxId, table.inReplyTo),
     index('messages_references_idx').using('gin', table.references),
     index('messages_thread_received_idx').on(table.threadId, table.receivedAt),
@@ -197,6 +200,7 @@ export const folderMessages = pgTable(
     folderId: uuid('folder_id').notNull(),
     messageId: uuid('message_id').notNull(),
     remoteKey: text('remote_key').notNull(),
+    nativeSyncEpoch: uuid('native_sync_epoch'),
     seen: boolean('seen').notNull().default(false),
     flags: text('flags')
       .array()
@@ -463,4 +467,19 @@ export const assistantActivity = pgTable(
       table.createdAt.desc(),
     ),
   ],
+);
+
+export const pushDevices = pgTable(
+  'push_devices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    sealedToken: text('sealed_token').notNull(),
+    environment: text('environment').notNull(),
+    updatedAt: date('updated_at').notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.userId, table.fingerprint, table.environment)],
 );

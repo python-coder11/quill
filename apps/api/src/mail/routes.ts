@@ -1,3 +1,6 @@
+import { oauthRoutes } from './oauth.js';
+import { pushRoutes } from './push.js';
+import type { Redis } from 'ioredis';
 import { assistantRoutes } from './assistant.js';
 import { aiRoutes } from './ai.js';
 import { archiveThread } from './actions.js';
@@ -27,7 +30,7 @@ import {
   threadQuerySchema,
 } from '@quill/shared';
 import type { Queue } from 'bullmq';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { SessionAuth } from '../auth/session.js';
@@ -47,9 +50,11 @@ declare module 'fastify' {
 
 interface Options {
   auth: SessionAuth;
+  redis?: Redis;
+  appOrigin: string;
   db: Database;
-  queue: Queue;
-  deliveryQueue: Queue;
+  queue: Pick<Queue, 'add' | 'remove'>;
+  deliveryQueue: Pick<Queue, 'add' | 'remove'>;
   encryptionKey: Buffer;
   allowLocalMail: boolean;
 }
@@ -60,10 +65,33 @@ const threadIdSchema = z.object({ threadId: z.uuid() });
 
 export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
   app,
-  { auth, db, queue, deliveryQueue, encryptionKey, allowLocalMail },
+  {
+    auth,
+    db,
+    queue,
+    deliveryQueue,
+    encryptionKey,
+    allowLocalMail,
+    redis,
+    appOrigin,
+  },
 ) => {
   app.decorateRequest('quillUserId', '');
   const streams = new Set<() => void>();
+  const streamOwners = new Map<string, number>();
+  const snapshots = new Map<
+    string,
+    Promise<Awaited<ReturnType<typeof mailboxOverview>>>
+  >();
+  function overview(userId: string) {
+    const pending = snapshots.get(userId);
+    if (pending) return pending;
+    const loading = mailboxOverview(db, userId).finally(() =>
+      snapshots.delete(userId),
+    );
+    snapshots.set(userId, loading);
+    return loading;
+  }
   app.addHook('preClose', async () => {
     for (const disconnect of streams) disconnect();
   });
@@ -101,10 +129,21 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
     await queue.add(mailboxSyncJob, { mailboxId }, syncJobOptions(mailboxId));
   }
 
+  app.register(oauthRoutes, {
+    prefix: '/oauth',
+    auth,
+    db,
+    redis,
+    appOrigin,
+    encryptionKey,
+    enqueue,
+  });
+  app.register(pushRoutes, { prefix: '/devices', db, key: encryptionKey });
+
   app.get(
     '/accounts',
     { schema: { response: { 200: mailboxOverviewSchema, ...commonErrors } } },
-    async (request) => mailboxOverview(db, request.quillUserId),
+    async (request) => overview(request.quillUserId),
   );
 
   app.get(
@@ -222,7 +261,7 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
           and(
             eq(mailboxAccounts.id, mailboxId),
             eq(mailboxAccounts.userId, request.quillUserId),
-            eq(mailboxAccounts.provider, 'imap'),
+            ne(mailboxAccounts.provider, 'demo'),
           ),
         )
         .limit(1);
@@ -320,7 +359,7 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
         encryptionKey,
         allowLocalMail,
       );
-      if (account.provider === 'imap')
+      if (account.provider !== 'demo')
         await enqueue(account.id, request.quillUserId).catch(() => undefined);
       return { ok: true as const };
     },
@@ -355,18 +394,32 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
     },
   );
 
+  function releaseStream(userId: string) {
+    const count = streamOwners.get(userId) ?? 0;
+    if (count <= 1) streamOwners.delete(userId);
+    else streamOwners.set(userId, count - 1);
+  }
+
   app.get(
     '/events',
     {
       schema: {
         description: 'Server-sent overview events for the signed-in user',
-        response: commonErrors,
+        response: { ...commonErrors, 429: errorSchema },
       },
     },
     async (request, reply) => {
-      const initial = JSON.stringify(
-        await mailboxOverview(db, request.quillUserId),
-      );
+      const userId = request.quillUserId;
+      if ((streamOwners.get(userId) ?? 0) >= 6)
+        return reply.code(429).send({ message: 'Too many open mail streams.' });
+      streamOwners.set(userId, (streamOwners.get(userId) ?? 0) + 1);
+      let initial: string;
+      try {
+        initial = JSON.stringify(await overview(userId));
+      } catch (error) {
+        releaseStream(userId);
+        throw error;
+      }
       reply.hijack();
       const stream = reply.raw;
       stream.writeHead(200, {
@@ -383,6 +436,7 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
         closed = true;
         clearTimeout(timer);
         streams.delete(disconnect);
+        releaseStream(userId);
         stream.end();
       };
       const write = (event: string) => {
@@ -394,9 +448,7 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
             disconnect();
             return;
           }
-          const current = JSON.stringify(
-            await mailboxOverview(db, request.quillUserId),
-          );
+          const current = JSON.stringify(await overview(request.quillUserId));
           if (current !== last) {
             last = current;
             write(`event: mailboxes\ndata: ${current}\n\n`);

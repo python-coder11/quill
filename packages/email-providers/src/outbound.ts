@@ -21,17 +21,17 @@ export interface OutgoingMessage {
   }[];
 }
 
-export async function makeMime(message: OutgoingMessage) {
+export async function makeMime(message: OutgoingMessage, includeBcc = false) {
   const renderer = nodemailer.createTransport({
     streamTransport: true,
     buffer: true,
   });
   // Bcc is restricted to SMTP envelope recipients. The stream transport
   // retains the header when it is passed to the MIME compiler.
-  const { attachments, bcc: _bcc, ...headers } = message;
-  void _bcc;
+  const { attachments, bcc, ...headers } = message;
   const result = await renderer.sendMail({
     ...headers,
+    bcc: includeBcc ? bcc : undefined,
     disableFileAccess: true,
     disableUrlAccess: true,
     attachments: attachments.map(

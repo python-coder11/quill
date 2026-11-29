@@ -21,3 +21,4 @@ export * from './mail.ts';
 export * from './compose.ts';
 export * from './ai.ts';
 export * from './assistant.ts';
+export * from './oauth.ts';
