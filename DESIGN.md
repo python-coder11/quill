@@ -12,14 +12,18 @@ Use the structure of a mail sorting desk. The signature is the **Up next** strip
 
 | Role           | Dark      | Light     |
 | -------------- | --------- | --------- |
-| Background     | `#131826` | `#f2f3f9` |
-| Inbox surface  | `#191e2e` | `#f9faff` |
-| Main ink       | `#f1f3ff` | `#21263d` |
-| Selection      | `#282e4d` | `#e9eaff` |
-| Primary action | `#b5adff` | `#5546bc` |
-| Due signal     | `#ffcb9b` | `#8b491a` |
+| Background     | `#1b1917` | `#f7f3ec` |
+| Inbox surface  | `#211e1a` | `#fbf7ef` |
+| Main ink       | `#f6ede1` | `#29221d` |
+| Selection      | `#452f26` | `#f2ded0` |
+| Primary action | `#ffab91` | `#983f2b` |
+| Due signal     | `#fac183` | `#8b491a` |
 
-Inter remains the body face for scanability. Use 12, 14, 17, 23, and 32 px for metadata, controls, queue titles, inbox title, and conversation title. Set dates and counts in tabular numerals. Use 4 px spacing increments, flat dividers for lists, and restrained corners for controls. Use a 140 ms color transition and respect reduced motion.
+IBM Plex Sans is used across the application. Its open shapes keep sender names
+legible in dense rows. Warm paper and dark ink distinguish surfaces, with
+oxidized red for active actions and selection. Compose, search, and commands
+share a toolbar across all screens. The queue uses a horizontal rule to mark
+where incoming mail turns into specific work.
 
 Desktop pairs a compact mailbox rail and virtualized inbox with a persistent reader. On narrow screens the reader opens from the inbox and exposes the same actions without horizontal scrolling.
 
@@ -67,10 +71,3 @@ interaction guidance to the existing web components.
 - `layout.md › Guides and safe areas` calls for keeping controls and content clear of system UI. Quill uses dynamic viewport height and safe-area insets.
 - `color.md › Best practices` calls for colors that work across appearances and increased contrast. The workspace follows system appearance until explicitly overridden and includes an increased-contrast presentation.
 - `toolbars.md › Best practices` calls for deliberate grouping. Conversation actions remain beside the subject, and the queue keeps its familiar Inbox context.
-
-Measured contrast for the queue surface, using WCAG relative luminance.
-
-| Appearance | Primary text | Secondary text | Action text | Due status |
-| ---------- | -----------: | -------------: | ----------: | ---------: |
-| Dark       |      14.68:1 |         7.31:1 |      8.02:1 |    11.02:1 |
-| Light      |      14.90:1 |         6.63:1 |      7.03:1 |     6.85:1 |

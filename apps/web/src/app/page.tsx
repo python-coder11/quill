@@ -137,12 +137,7 @@ export default function Home() {
           Quill
         </div>
         <div className="brand-intro">
-          <p>See what’s next in your inbox.</p>
-          <div className="brand-workflow" aria-hidden="true">
-            <span>Incoming mail</span>
-            <span>Up next</span>
-            <span>Reply or follow up</span>
-          </div>
+          <p>A clearer inbox.</p>
         </div>
       </aside>
       <section className="account-panel" aria-labelledby="account-heading">

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import '@fontsource-variable/inter';
+import '@fontsource-variable/ibm-plex-sans';
 import './globals.css';
 import './mail.css';
 import { Pwa } from './pwa';
@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#131826' },
-    { media: '(prefers-color-scheme: light)', color: '#f2f3f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#1b1917' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f3ec' },
   ],
 };
 

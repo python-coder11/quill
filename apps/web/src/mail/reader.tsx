@@ -57,8 +57,8 @@ function renderDocument(
   hasInline: boolean,
 ) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${[allowImages && 'https:', hasInline && 'data:'].filter(Boolean).join(' ') || "'none'"}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>
-  :root{color-scheme:${dark ? 'dark' : 'light'}} body{margin:0;color:${dark ? '#d9dbe7' : '#303443'};font:14px/1.8 system-ui, sans-serif;overflow-wrap:anywhere}
-  p{margin:0 0 12px} a{color:${dark ? '#aaa7ff' : '#5248b5'}} img{max-width:100%;height:auto} table{max-width:100%;border-collapse:collapse} blockquote{margin-left:0;padding-left:14px;border-left:2px solid #7779} pre{white-space:pre-wrap}
+  :root{color-scheme:${dark ? 'dark' : 'light'}} body{margin:0;color:${dark ? '#e8d9c9' : '#3f352d'};font:15px/1.65 system-ui, sans-serif;overflow-wrap:anywhere}
+  p{margin:0 0 12px} a{color:${dark ? '#ffab91' : '#943d2b'}} img{max-width:100%;height:auto} table{max-width:100%;border-collapse:collapse} blockquote{margin-left:0;padding-left:14px;border-left:2px solid #7779} pre{white-space:pre-wrap}
   </style></head><body>${body}</body></html>`;
 }
 

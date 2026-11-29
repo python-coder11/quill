@@ -763,8 +763,8 @@ function Workspace({
       data-theme={dark ? 'dark' : 'light'}
       data-pane={pane}
     >
-      <aside className="mail-sidebar" aria-label="Mailboxes and folders">
-        <div className="sidebar-brand">
+      <header className="desk-toolbar" aria-label="Quill toolbar">
+        <div className="desk-brand">
           <QuillMark />
           <span>Quill</span>
           <button
@@ -777,14 +777,77 @@ function Workspace({
             {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
         </div>
-        <nav className="sidebar-navigation">
+        <div className="thread-search">
+          <Search size={16} />
+          <input
+            ref={searchInput}
+            aria-label="Search mail"
+            value={searchText}
+            maxLength={350}
+            placeholder="Search mail…"
+            onChange={(event) => {
+              if (view !== 'inbox' || pane !== 'inbox') {
+                setView('inbox');
+                nav.setState({ pane: 'inbox' });
+              }
+              setQueueExpanded(false);
+              setSearchText(event.target.value);
+            }}
+          />
+          {searchText ? (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearchText('');
+                searchInput.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          ) : (
+            <kbd>/</kbd>
+          )}
+        </div>
+        <div className="column-tools">
           <button
-            className="action-button sidebar-compose"
+            className="action-button desk-compose"
+            aria-label="Compose"
             type="button"
             onClick={() => openCompose()}
           >
-            <SquarePen size={17} /> Compose
+            <SquarePen size={17} /> <span>Compose</span>
           </button>
+          <button
+            className="icon-button icon-outlined"
+            aria-label="Command palette"
+            title="Command palette (Ctrl or Cmd + K)"
+            type="button"
+            onClick={() => setPalette(true)}
+          >
+            <Command size={17} />
+          </button>
+          <button
+            className="icon-button icon-outlined"
+            aria-label="Refresh inbox"
+            title="Refresh inbox"
+            disabled={refresh.isPending}
+            type="button"
+            onClick={() => {
+              setActionError('');
+              refresh.mutate();
+            }}
+          >
+            <RefreshCw
+              size={17}
+              className={refresh.isPending ? 'spinning' : undefined}
+            />
+          </button>
+        </div>
+      </header>
+      <aside className="mail-sidebar" aria-label="Mailboxes and folders">
+        <nav className="sidebar-navigation">
           <button
             type="button"
             className={
@@ -846,6 +909,14 @@ function Workspace({
           >
             <ListTodo size={17} />
             <span>Up next</span>
+          </button>
+          <button
+            className="nav-button compact-appearance"
+            type="button"
+            onClick={changeAppearance}
+          >
+            {dark ? <Sun size={17} /> : <Moon size={17} />}{' '}
+            {dark ? 'Use light theme' : 'Use dark theme'}
           </button>
           <div className="nav-heading">
             <h2>Mailboxes</h2>
@@ -963,70 +1034,7 @@ function Workspace({
               {title}
             </h1>
           </div>
-          <div className="column-tools">
-            <button
-              className="icon-button icon-outlined mobile-compose"
-              aria-label="Compose"
-              type="button"
-              onClick={() => openCompose()}
-            >
-              <SquarePen size={17} />
-            </button>
-            <button
-              className="icon-button icon-outlined"
-              aria-label="Command palette"
-              title="Command palette (Ctrl or Cmd + K)"
-              type="button"
-              onClick={() => setPalette(true)}
-            >
-              <Command size={17} />
-            </button>
-            <button
-              className="icon-button icon-outlined"
-              aria-label="Refresh inbox"
-              title="Refresh inbox"
-              disabled={refresh.isPending}
-              type="button"
-              onClick={() => {
-                setActionError('');
-                refresh.mutate();
-              }}
-            >
-              <RefreshCw
-                size={17}
-                className={refresh.isPending ? 'spinning' : undefined}
-              />
-            </button>
-          </div>
         </div>
-        {view === 'inbox' && (
-          <div className="thread-search">
-            <Search size={16} />
-            <input
-              ref={searchInput}
-              aria-label="Search mail"
-              value={searchText}
-              maxLength={350}
-              placeholder="Search mail…"
-              onChange={(event) => setSearchText(event.target.value)}
-            />
-            {searchText ? (
-              <button
-                type="button"
-                className="search-clear"
-                aria-label="Clear search"
-                onClick={() => {
-                  setSearchText('');
-                  searchInput.current?.focus();
-                }}
-              >
-                ×
-              </button>
-            ) : (
-              <kbd>/</kbd>
-            )}
-          </div>
-        )}
         {busyMailbox && (
           <div className="sync-banner" role="status">
             <RefreshCw size={14} className="spinning" />
