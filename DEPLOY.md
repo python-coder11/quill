@@ -99,8 +99,12 @@ worker. Keep a secure backup of `ENCRYPTION_KEY` for existing mailboxes.
 | `WORKER_PORT` and `PORT` | Set each to `4001`        |
 | `ALLOW_LOCAL_MAIL`       | `false`                   |
 
-OpenAI model settings and Google/Microsoft OAuth credentials in
-[.env.example](.env.example) are reserved for later phases.
+The demo mailbox works without provider credentials. To offer AI for private
+mailboxes, set `OPENAI_API_KEY` as a sealed variable on both **api** and
+**worker**. Set matching `OPENAI_CHAT_MODEL` and `OPENAI_EMBEDDING_MODEL`
+values on both services if using models other than the defaults in
+[.env.example](.env.example). Private mailbox AI still requires opt-in in Quill.
+Google and Microsoft OAuth variables are reserved for native provider adapters.
 
 ## 4. Verify
 

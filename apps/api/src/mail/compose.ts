@@ -1,3 +1,4 @@
+import { ownedAiJob } from '@quill/mail-store/ai';
 import { safeImageType, sanitizeEmailHtml } from '@quill/email-providers';
 import {
   composePreferences,
@@ -171,7 +172,7 @@ export const composeRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      const { mailboxId, sourceMessageId, mode } = request.body;
+      const { mailboxId, sourceMessageId, mode, suggestion } = request.body;
       const userId = request.quillUserId;
       const [mailbox] = await db
         .select({ email: mailboxAccounts.email })
@@ -240,6 +241,31 @@ export const composeRoutes: FastifyPluginAsyncZod<{
           : '';
       const preferences = await composePreferences(db, userId);
       const [body, html] = createQuotedBody(preferences.signature, quote);
+      let suggestedText = '';
+      if (suggestion) {
+        const job = await ownedAiJob(db, userId, suggestion.jobId);
+        if (
+          job?.mailboxId !== mailboxId ||
+          job.request?.kind !== 'reply' ||
+          job.request.messageId !== sourceMessageId ||
+          job.output?.kind !== 'reply'
+        )
+          throw new MailProblem(404, 'This reply suggestion is unavailable.');
+        suggestedText = job.output.suggestions[suggestion.index]?.text ?? '';
+        if (!suggestedText)
+          throw new MailProblem(404, 'This reply suggestion is unavailable.');
+      }
+      const suggestedHtml = suggestedText
+        ? '<p>' +
+          suggestedText
+            .replace(
+              /[&<>]/g,
+              (character) =>
+                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[character]!,
+            )
+            .replace(/\n/g, '<br>') +
+          '</p>'
+        : '';
       const originals =
         mode === 'forward' && source
           ? await forwardFiles(
@@ -261,8 +287,12 @@ export const composeRoutes: FastifyPluginAsyncZod<{
             to,
             cc,
             subject,
-            text: body,
-            html,
+            text: suggestedText
+              ? [suggestedText, (body ?? '').trim()]
+                  .filter(Boolean)
+                  .join('\n\n')
+              : body,
+            html: suggestedHtml ? suggestedHtml + html : html,
             deliveryNote: originals.missing
               ? 'Some original attachments were too large or unavailable.'
               : null,

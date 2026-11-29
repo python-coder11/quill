@@ -60,9 +60,14 @@ export const draftCreateSchema = z
     mailboxId: fields.mailboxId,
     sourceMessageId: z.uuid().optional(),
     mode: z.enum(['reply', 'reply-all', 'forward']).optional(),
+    suggestion: z
+      .object({ jobId: z.uuid(), index: z.number().int().min(0).max(2) })
+      .optional(),
   })
   .refine(
-    ({ sourceMessageId, mode }) => Boolean(sourceMessageId) === Boolean(mode),
+    ({ sourceMessageId, mode, suggestion }) =>
+      Boolean(sourceMessageId) === Boolean(mode) &&
+      (!suggestion || mode === 'reply'),
   );
 export const draftEditSchema = z.object({
   ...fields,

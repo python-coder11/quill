@@ -11,8 +11,10 @@ import {
   FileText,
   ImageOff,
   Paperclip,
+  Sparkles,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ThreadInsights } from './ai';
 
 export const displaySender = (sender: string) =>
   sender.replace(/\s*<[^>]*>\s*$/, '').trim() || sender.replace(/[<>]/g, '');
@@ -75,12 +77,18 @@ function fileData(blob: Blob) {
 
 export function ThreadMessages({
   thread,
+  summary,
+  citedMessage,
+  onSuggest,
   imagesPending,
   onImages,
   dark,
   onCompose,
 }: {
   thread: ThreadDetail;
+  summary?: string;
+  citedMessage?: string;
+  onSuggest: (messageId: string) => void;
   imagesPending: boolean;
   onImages: (sender: string, trusted: boolean) => void;
   dark: boolean;
@@ -100,12 +108,19 @@ export function ThreadMessages({
           {thread.mailboxEmail}
         </p>
       </header>
+      <ThreadInsights
+        threadId={thread.id}
+        summary={summary}
+        long={thread.messages.length >= 4}
+      />
       <div className="message-stack">
         {thread.messages.map((message) => (
           <MessageCard
             key={message.id}
             message={message}
-            expanded={message.id === last}
+            expanded={message.id === (citedMessage || last)}
+            cited={message.id === citedMessage}
+            onSuggest={onSuggest}
             imagesPending={imagesPending}
             onImages={onImages}
             dark={dark}
@@ -120,6 +135,8 @@ export function ThreadMessages({
 function MessageCard({
   message,
   expanded,
+  cited,
+  onSuggest,
   imagesPending,
   onImages,
   dark,
@@ -127,12 +144,20 @@ function MessageCard({
 }: {
   message: ThreadDetail['messages'][number];
   expanded: boolean;
+  cited: boolean;
+  onSuggest: (messageId: string) => void;
   imagesPending: boolean;
   onImages: (sender: string, trusted: boolean) => void;
   dark: boolean;
   onCompose: ComposeAction;
 }) {
   const [open, setOpen] = useState(expanded);
+  const target = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!cited) return;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView({ block: 'nearest' });
+  }, [cited]);
   const [plain, setPlain] = useState(false);
   const sender = displaySender(message.sender);
   const senderAddress = message.senderAddress;
@@ -180,7 +205,12 @@ function MessageCard({
     }) ?? '';
 
   return (
-    <article className={open ? 'message-card expanded' : 'message-card'}>
+    <article
+      ref={target}
+      tabIndex={cited ? -1 : undefined}
+      data-cited={cited || undefined}
+      className={open ? 'message-card expanded' : 'message-card'}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -292,6 +322,9 @@ function MessageCard({
             </section>
           )}
           <div className="reader-actions">
+            <button type="button" onClick={() => onSuggest(message.id)}>
+              <Sparkles size={15} /> Smart reply
+            </button>
             <button
               className="secondary-button"
               type="button"

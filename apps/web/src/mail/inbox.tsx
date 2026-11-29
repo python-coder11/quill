@@ -32,6 +32,7 @@ import {
   Search,
   Settings2,
   SquarePen,
+  Sparkles,
   Timer,
   FlaskConical,
   Folder as FolderIcon,
@@ -48,6 +49,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { jsonRequest, mailRequest } from './api';
+import { AiSettingsDialog, AskInbox, ReplySuggestions } from './ai';
 import { Composer, ComposeSettings } from './composer';
 import { CommandPalette } from './commands';
 import type { MailCommand } from './commands';
@@ -131,6 +133,25 @@ function Workspace({
   const [composer, setComposer] = useState<Draft | null>(null);
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [aiDialog, setAiDialog] = useState<'ask' | 'settings' | null>(null);
+  const [suggestions, setSuggestions] = useState<{
+    threadId: string;
+    messageId: string;
+  }>();
+  const [citedMessage, setCitedMessage] = useState<string>();
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('thread');
+    const message = params.get('message');
+    const valid = (value: string | null): value is string =>
+      Boolean(
+        value && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value),
+      );
+    if (valid(id)) {
+      nav.setState({ selected: id, pane: 'reader' });
+      if (valid(message)) setCitedMessage(message);
+    }
+  }, [nav]);
   const [sendToast, setSendToast] = useState<Draft | null>(null);
   const [toastWait, setToastWait] = useState(0);
   const opening = useRef(false);
@@ -231,6 +252,7 @@ function Workspace({
     getNextPageParam: (last) => last.nextCursor,
     enabled: overview.isSuccess && accountCount > 0 && view === 'inbox',
     staleTime: 20_000,
+    refetchInterval: 15_000,
   });
   const rows = useMemo(() => {
     const deduplicated = new Map<string, ThreadRow>();
@@ -276,6 +298,7 @@ function Workspace({
   }
 
   function openThread(id: string) {
+    setCitedMessage(undefined);
     nav.setState({ selected: id, pane: 'reader' });
   }
 
@@ -357,6 +380,7 @@ function Workspace({
   function openCompose(source?: {
     id: string;
     mode: 'reply' | 'reply-all' | 'forward';
+    suggestion?: { jobId: string; index: number };
   }) {
     if (overview.isPending) return;
     const mailboxId = source
@@ -375,6 +399,7 @@ function Workspace({
         mailboxId,
         sourceMessageId: source?.id,
         mode: source?.mode,
+        suggestion: source?.suggestion,
       }),
     )
       .then(setComposer, fail)
@@ -508,6 +533,8 @@ function Workspace({
     { title: 'Refresh mail', run: () => refresh.mutate() },
     { title: 'Connect a mailbox', run: () => setConnect(true) },
     { title: 'Compose preferences', run: () => setSettings(true) },
+    { title: 'Ask Inbox', run: () => setAiDialog('ask') },
+    { title: 'AI settings', run: () => setAiDialog('settings') },
   ];
   const activeCommands = useRef(commands);
   activeCommands.current = commands;
@@ -629,6 +656,22 @@ function Workspace({
           >
             <Timer size={17} />
             <span>Outbox</span>
+          </button>
+          <button
+            className="nav-button"
+            type="button"
+            onClick={() => setAiDialog('ask')}
+          >
+            <Sparkles size={17} />
+            <span>Ask Inbox</span>
+          </button>
+          <button
+            className="nav-button"
+            type="button"
+            onClick={() => setAiDialog('settings')}
+          >
+            <Settings2 size={17} />
+            <span>AI settings</span>
           </button>
           <div className="nav-heading">
             <h2>Mailboxes</h2>
@@ -1057,6 +1100,11 @@ function Workspace({
           <ThreadMessages
             key={detail.data.id}
             thread={detail.data}
+            summary={rows.find(({ id }) => id === detail.data?.id)?.summary}
+            citedMessage={citedMessage}
+            onSuggest={(messageId) =>
+              setSuggestions({ threadId: detail.data!.id, messageId })
+            }
             imagesPending={images.isPending}
             onImages={(sender, trusted) => images.mutate({ sender, trusted })}
             dark={dark}
@@ -1104,11 +1152,41 @@ function Workspace({
         <button type="button" onClick={focusSearch}>
           <Search size={20} /> Search
         </button>
+        <button type="button" onClick={() => setAiDialog('ask')}>
+          <Sparkles size={20} /> Ask
+        </button>
         <button type="button" onClick={() => openCompose()}>
           <SquarePen size={20} /> Compose
         </button>
       </nav>
 
+      {aiDialog === 'ask' && (
+        <AskInbox
+          mailboxes={overview.data?.mailboxes ?? []}
+          mailboxId={scope.mailboxId}
+          close={() => setAiDialog(null)}
+        />
+      )}
+      {aiDialog === 'settings' && (
+        <AiSettingsDialog
+          close={() => setAiDialog(null)}
+          saved={() => void client.invalidateQueries({ queryKey: ['threads'] })}
+        />
+      )}
+      {suggestions && (
+        <ReplySuggestions
+          {...suggestions}
+          close={() => setSuggestions(undefined)}
+          useDraft={(jobId, index) => {
+            setSuggestions(undefined);
+            openCompose({
+              id: suggestions.messageId,
+              mode: 'reply',
+              suggestion: { jobId, index },
+            });
+          }}
+        />
+      )}
       {palette && (
         <CommandPalette close={() => setPalette(false)} commands={commands} />
       )}
@@ -1377,7 +1455,15 @@ function ThreadList({
                     )}
                   </span>
                   <span className="thread-preview">
-                    {row.preview.trim().replace(/\s+/g, ' ') || '(No preview)'}
+                    {row.summary && (
+                      <Sparkles
+                        className="row-summary-icon"
+                        size={12}
+                        aria-label="Summary"
+                      />
+                    )}
+                    {(row.summary ?? row.preview).trim().replace(/\s+/g, ' ') ||
+                      '(No preview)'}
                   </span>
                 </span>
               </button>

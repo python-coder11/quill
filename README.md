@@ -1,9 +1,10 @@
 # Quill
 
 Quill is an email client in development. Connect an IMAP/SMTP mailbox to read
-mail, or open a demo mailbox with more than 275 fictional messages. Phase 2
-includes a unified inbox, per-mailbox folders, conversations, and a safe
-reader on desktop and mobile, plus compose, drafts, search, and an installable web app.
+mail, or open a demo mailbox with more than 275 fictional messages. Quill
+includes a unified inbox, conversations, drafts, search, and an installable
+web app. Phase 3 adds thread summaries, editable reply suggestions, voice
+matching, and inbox answers that link to their source messages.
 
 ## Local setup
 
@@ -154,12 +155,34 @@ forged.
 
 ### AI data handling
 
-Quill currently makes no AI calls and sends no data to an AI provider. Before adding
-AI features, Quill will document the fields and provider involved per feature
-and send only what is necessary. The design requires provider settings that
-exclude training on user data and explicit approval before sending any draft.
+Private mailbox AI is off by default. To enable the provider, set
+`OPENAI_API_KEY` in the API and worker environment, restart both services,
+and opt in under **AI settings**. The default models are GPT-4.1 mini and
+text-embedding-3-small. The demo mailbox uses local summaries, reply templates,
+and excerpt search, and makes zero provider calls.
+
+| Feature               | Data sent to OpenAI after opt-in                                                   |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| Summaries and updates | A bounded set of plain-text thread excerpts and subjects                           |
+| Reply drafting        | The user’s instructions, up to four excerpts, and an optional local style profile  |
+| Ask Inbox             | The question and up to eight retrieved excerpts with numbered references           |
+| Semantic search       | Short subject/body excerpts for indexing and the user’s search query for retrieval |
+
+Quill removes recognizable email addresses and quoted history from excerpts where
+possible. It keeps attachments, raw HTML, account credentials, and recipient
+lists out of provider calls. Style learning uses final messages from Sent, so
+edits contribute after a draft is reviewed and sent. Only the compact learned
+profile is shared for personalized drafting. Drafts always require explicit
+approval to send.
+
+OpenAI’s API excludes customer data from training by default. Quill sets
+`store: false` for chat completions. Provider abuse-monitoring retention is
+governed by the OpenAI API account. Quill stores job results and embeddings
+in its own database and clears private results, embeddings, and profiles when
+you disable private AI. The 30-day usage view shows estimated token charges
+for validated provider responses. [OpenAI API data controls](https://platform.openai.com/docs/guides/your-data)
 
 ## Next phase
 
-Phase 3 adds the AI provider layer, embeddings, thread summaries, smart reply,
-voice matching, cited inbox Q&A, and AI settings and usage.
+Phase 4 adds Open Loops, Smart Bundles, the Brief, Triage Mode, the Bouncer,
+contextual snooze, Regret Guard, and People.

@@ -1,3 +1,5 @@
+import type { StyleProfile } from '@quill/ai';
+import type { AiOutput, AiRequest, AiSettings } from '@quill/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -164,6 +166,7 @@ export const messages = pgTable(
       sql`to_tsvector('simple'::regconfig, subject || ' ' || body_text)`,
     ),
     embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: text('embedding_model'),
   },
   (table) => [
     foreignKey({
@@ -319,4 +322,102 @@ export const draftAttachments = pgTable(
     content: bytea('content').notNull(),
   },
   (table) => [index('draft_files_draft_idx').on(table.draftId)],
+);
+
+export const aiPreferences = pgTable('ai_preferences', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  settings: jsonb('settings').notNull().$type<AiSettings>(),
+  changedAt: date('changed_at').defaultNow().notNull(),
+});
+
+export const aiStatus = pgEnum('ai_status', [
+  'queued',
+  'running',
+  'ready',
+  'failed',
+]);
+
+export const aiJobs = pgTable(
+  'ai_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mailboxId: uuid('mailbox_id')
+      .notNull()
+      .references(() => mailboxAccounts.id, { onDelete: 'cascade' }),
+    threadId: uuid('thread_id').references(() => threads.id, {
+      onDelete: 'cascade',
+    }),
+    key: text('key').notNull(),
+    kind: text('kind').notNull(),
+    model: text('model').notNull(),
+    demo: boolean('demo').notNull(),
+    request: jsonb('request').notNull().$type<AiRequest>(),
+    sourceVersion: text('source_version').notNull(),
+    since: date('since'),
+    status: aiStatus('status').default('queued').notNull(),
+    output: jsonb('output').$type<AiOutput>(),
+    updatedAt: date('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    unique().on(table.userId, table.key),
+    index('ai_jobs_status_updated_idx').on(table.status, table.updatedAt),
+    index('ai_jobs_thread_kind_idx').on(
+      table.threadId,
+      table.kind,
+      table.updatedAt.desc(),
+    ),
+  ],
+);
+
+export const aiThreadViews = pgTable(
+  'ai_thread_views',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    threadId: uuid('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    viewedThrough: date('viewed_through').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.threadId] })],
+);
+
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    model: text('model').notNull(),
+    input: integer('input').notNull(),
+    output: integer('output').notNull(),
+    microdollars: integer('microdollars'),
+    createdAt: date('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('ai_usage_user_created_idx').on(table.userId, table.createdAt),
+  ],
+);
+
+export const aiStyleProfiles = pgTable(
+  'ai_style_profiles',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mailboxId: uuid('mailbox_id')
+      .notNull()
+      .references(() => mailboxAccounts.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    profile: jsonb('profile').notNull().$type<StyleProfile>(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.mailboxId] })],
 );

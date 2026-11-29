@@ -1,3 +1,4 @@
+import { startAiWorker } from './ai.js';
 import { createServer } from 'node:http';
 import {
   imapProvider,
@@ -55,6 +56,7 @@ const workerConnection = new Redis(redisUrl, {
   maxRetriesPerRequest: null,
   connectTimeout: 3000,
 });
+const stopAi = startAiWorker(db, queueConnection, workerConnection);
 const queue = new Queue(mailQueueName, { connection: queueConnection });
 queue.on('error', () => console.error('Worker queue connection error'));
 const deliveryQueue = new Queue(deliveryQueueName, {
@@ -327,7 +329,7 @@ async function shutdown() {
   clearTimeout(deliveryScheduler);
   for (const controller of watchers.values()) controller.abort();
   await Promise.all([schedulerRun, deliveryRun]);
-  await Promise.all([worker.close(), deliveryWorker.close()]);
+  await Promise.all([worker.close(), deliveryWorker.close(), stopAi()]);
   await Promise.all([queue.close(), deliveryQueue.close()]);
   queueConnection.disconnect();
   workerConnection.disconnect();

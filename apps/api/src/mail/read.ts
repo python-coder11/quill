@@ -1,3 +1,4 @@
+import { readSummaries } from '@quill/mail-store/ai';
 import { sanitizeEmailHtml } from '@quill/email-providers';
 import type { Database } from '@quill/mail-store';
 import {
@@ -127,9 +128,17 @@ export async function listThreads(
     )
     .orderBy(desc(latest), desc(threads.id))
     .limit(size + 1);
-  const items = rows
-    .slice(0, size)
-    .map((row) => ({ ...row, latestAt: row.latestAt.toISOString() }));
+  const page = rows.slice(0, size);
+  const summaries = await readSummaries(
+    db,
+    userId,
+    page.map(({ id }) => id),
+  );
+  const items = page.map((row) => ({
+    ...row,
+    summary: summaries.get(row.id),
+    latestAt: row.latestAt.toISOString(),
+  }));
   const last = items.at(-1);
   return {
     items,

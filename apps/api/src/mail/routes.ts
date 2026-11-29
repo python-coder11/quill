@@ -1,3 +1,4 @@
+import { aiRoutes } from './ai.js';
 import { archiveThread } from './actions.js';
 import { composeRoutes } from './compose.js';
 import { randomUUID } from 'node:crypto';
@@ -75,6 +76,8 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
     if (!user) return reply.code(401).send({ message: 'Sign in to continue.' });
     request.quillUserId = user.id;
   });
+
+  app.register(aiRoutes, { prefix: '/ai', db });
 
   app.register(composeRoutes, {
     db,

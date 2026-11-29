@@ -5,12 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./ai": "./src/ai.ts"
   },
   "dependencies": {
     "@quill/shared": "workspace:*",
     "@quill/email-providers": "workspace:*",
     "drizzle-orm": "^0.45.0",
-    "postgres": "^3.4.0"
+    "postgres": "^3.4.0",
+    "@quill/ai": "workspace:*"
   }
 }

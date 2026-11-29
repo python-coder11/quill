@@ -79,6 +79,7 @@ export const threadRowSchema = z.object({
   sender: z.string(),
   subject: z.string(),
   preview: z.string(),
+  summary: z.string().optional(),
   latestAt: z.iso.datetime(),
   messageCount: z.number().int().positive(),
   unread: z.boolean(),
