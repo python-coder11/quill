@@ -2198,3 +2198,80 @@
     border-right: 1px solid var(--line);
   }
 }
+
+.mail-workspace {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
+}
+.mail-workspace[data-theme='light'] {
+  --muted: #535c77;
+}
+.mail-workspace :is(button, input, select, textarea, summary, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mail-workspace .thread-row:focus-visible {
+  outline-offset: -3px;
+}
+.queue-action,
+.queue-toggle,
+.queue-source small,
+.queue-label,
+.queue-heading p {
+  font-size: 0.75rem;
+}
+.queue-source strong {
+  font-size: 0.875rem;
+}
+@media (max-width: 850px) {
+  .column-tools .icon-button,
+  .reader-toolbar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .thread-search input {
+    font-size: 1rem;
+  }
+  .mobile-nav button {
+    min-height: 48px;
+  }
+}
+@media (max-width: 380px) {
+  .queue-heading {
+    flex-wrap: wrap;
+  }
+  .queue-preview .queue-actions {
+    flex-shrink: 0;
+  }
+  .column-tools .icon-button {
+    width: 44px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mail-dialog::backdrop {
+    backdrop-filter: none;
+    background: #080b17d9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-workspace *,
+  .mail-workspace *::before,
+  .mail-workspace *::after {
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (prefers-contrast: more) {
+  .mail-workspace {
+    --muted: #d0d7ee;
+    --line: #777f9b;
+    --strong-line: #8c95af;
+  }
+  .mail-workspace[data-theme='light'] {
+    --muted: #333b53;
+    --line: #717993;
+    --strong-line: #525b77;
+  }
+}

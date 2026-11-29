@@ -12,7 +12,13 @@ export const metadata: Metadata = {
   description: 'Sign in to your Quill account.',
 };
 
-export const viewport: Viewport = { themeColor: '#11121a' };
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#131826' },
+    { media: '(prefers-color-scheme: light)', color: '#f2f3f9' },
+  ],
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

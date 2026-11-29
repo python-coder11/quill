@@ -123,7 +123,7 @@ export function ThreadMessages({
       <div className="message-stack">
         {thread.messages.map((message) => (
           <MessageCard
-            key={message.id}
+            key={message.id + (message.id === citedMessage ? '-cited' : '')}
             message={message}
             expanded={message.id === (citedMessage || last)}
             cited={message.id === citedMessage}

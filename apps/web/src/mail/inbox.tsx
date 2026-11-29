@@ -154,6 +154,9 @@ function Workspace({
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
+  const readerBack = useRef<HTMLButtonElement>(null);
+  const inboxHeading = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [composer, setComposer] = useState<Draft | null>(null);
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -224,11 +227,30 @@ function Workspace({
     return () => clearInterval(id);
   }, [sendToast]);
 
-  const [dark, setDark] = useState(
-    () =>
-      typeof window === 'undefined' ||
-      localStorage.getItem('quill-theme') !== 'light',
-  );
+  const [appearance, setAppearance] = useState<'light' | 'dark' | null>(() => {
+    const stored =
+      typeof window === 'undefined'
+        ? null
+        : localStorage.getItem('quill-theme');
+    return stored === 'light' || stored === 'dark' ? stored : null;
+  });
+  const [systemDark, setSystemDark] = useState(true);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const dark = appearance === null ? systemDark : appearance === 'dark';
+
+  function changeAppearance() {
+    const next = dark ? 'light' : 'dark';
+    const override = (next === 'dark') === systemDark ? null : next;
+    if (override) localStorage.setItem('quill-theme', override);
+    else localStorage.removeItem('quill-theme');
+    setAppearance(override);
+  }
   const [actionError, setActionError] = useState('');
   const [disconnect, setDisconnect] = useState<Mailbox | null>(null);
   const disconnectDialog = useRef<HTMLDialogElement>(null);
@@ -395,7 +417,25 @@ function Workspace({
 
   function openThread(id: string) {
     setCitedMessage(undefined);
+    if (pane !== 'reader' && document.activeElement instanceof HTMLElement) {
+      returnFocus.current = document.activeElement;
+    }
     nav.setState({ selected: id, pane: 'reader' });
+    if (pane !== 'reader' && window.matchMedia('(max-width: 759px)').matches) {
+      requestAnimationFrame(() =>
+        readerBack.current?.focus({ preventScroll: true }),
+      );
+    }
+  }
+
+  function returnToInbox() {
+    nav.setState({ pane: 'inbox' });
+    requestAnimationFrame(() => {
+      const origin = returnFocus.current;
+      if (origin?.isConnected && origin.getClientRects().length)
+        origin.focus({ preventScroll: true });
+      else inboxHeading.current?.focus({ preventScroll: true });
+    });
   }
 
   function fail(problem: unknown) {
@@ -732,11 +772,7 @@ function Workspace({
             className="icon-button"
             aria-label={dark ? 'Use light theme' : 'Use dark theme'}
             title={dark ? 'Use light theme' : 'Use dark theme'}
-            onClick={() => {
-              const next = !dark;
-              localStorage.setItem('quill-theme', next ? 'dark' : 'light');
-              setDark(next);
-            }}
+            onClick={changeAppearance}
           >
             {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
@@ -923,7 +959,9 @@ function Workspace({
         <div className="thread-column-header">
           <div>
             <p>{subtitle}</p>
-            <h1>{title}</h1>
+            <h1 ref={inboxHeading} tabIndex={-1}>
+              {title}
+            </h1>
           </div>
           <div className="column-tools">
             <button
@@ -1195,10 +1233,11 @@ function Workspace({
       <section className="reader-column" aria-label="Conversation">
         <header className="reader-toolbar">
           <button
+            ref={readerBack}
             className="icon-button reader-back"
             aria-label="Back to inbox"
             type="button"
-            onClick={() => nav.setState({ pane: 'inbox' })}
+            onClick={returnToInbox}
           >
             <ArrowLeft size={19} />
           </button>
@@ -1291,6 +1330,7 @@ function Workspace({
                 source && (
                   <div
                     className="reader-actionbar"
+                    role="group"
                     aria-label="Conversation actions"
                   >
                     <button
@@ -1406,7 +1446,7 @@ function Workspace({
       <nav className="mobile-nav" aria-label="Primary">
         <button
           type="button"
-          aria-current={pane !== 'accounts' ? 'page' : undefined}
+          aria-current={pane !== 'accounts' && !search ? 'page' : undefined}
           onClick={() => chooseScope({})}
         >
           <Inbox size={20} /> Inbox
@@ -1418,7 +1458,11 @@ function Workspace({
         >
           <FolderIcon size={20} /> Mailboxes
         </button>
-        <button type="button" onClick={focusSearch}>
+        <button
+          type="button"
+          aria-current={pane !== 'accounts' && search ? 'page' : undefined}
+          onClick={focusSearch}
+        >
           <Search size={20} /> Search
         </button>
       </nav>

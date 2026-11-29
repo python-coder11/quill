@@ -56,3 +56,21 @@ disclosure controls to keep the next task in view. The reader uses text
 labels for actions, signals due status with both words and color, and shows
 reply controls ahead of the message history. The sign-in screen uses the
 same colors and the queue’s left-edge selection treatment.
+
+## Apple design review for the web app
+
+Quill uses responsive browser layouts and its own visual identity. The Apple
+Design review applied the accessibility, layout, typography, color, and
+interaction guidance to the existing web components.
+
+- `accessibility.md › Mobility` calls for comfortably sized controls and alternatives to gestures. Top-level phone toolbar icons now have 44 px targets. Keyboard activation opens a source, and Back returns focus to the source when it is still visible.
+- `layout.md › Guides and safe areas` calls for keeping controls and content clear of system UI. Quill uses dynamic viewport height and safe-area insets.
+- `color.md › Best practices` calls for colors that work across appearances and increased contrast. The workspace follows system appearance until explicitly overridden and includes an increased-contrast presentation.
+- `toolbars.md › Best practices` calls for deliberate grouping. Conversation actions remain beside the subject, and the queue keeps its familiar Inbox context.
+
+Measured contrast for the queue surface, using WCAG relative luminance.
+
+| Appearance | Primary text | Secondary text | Action text | Due status |
+| ---------- | -----------: | -------------: | ----------: | ---------: |
+| Dark       |      14.68:1 |         7.31:1 |      8.02:1 |    11.02:1 |
+| Light      |      14.90:1 |         6.63:1 |      7.03:1 |     6.85:1 |

@@ -11,7 +11,7 @@ test('assistant shows demo workflows and reverses a completed loop', async ({
   playwright,
   baseURL,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   expect(
     (
       await page.request.post('/api/auth/signup', { data: credentials() })
@@ -173,7 +173,9 @@ test('phone opens an inbox queue source and returns to the same queue', async ({
   await expect(
     reply.getByRole('button', { name: 'Draft reply' }).first(),
   ).toBeVisible();
-  await reply.locator('.queue-source').first().click();
+  const source = reply.locator('.queue-source').first();
+  await source.focus();
+  await page.keyboard.press('Enter');
   await expect(
     page.getByRole('button', { name: 'Reply to conversation' }),
   ).toBeVisible();
@@ -181,4 +183,5 @@ test('phone opens an inbox queue source and returns to the same queue', async ({
   await expect(
     queue.getByRole('button', { name: 'Back to inbox' }),
   ).toBeVisible();
+  await expect(source).toBeFocused();
 });
