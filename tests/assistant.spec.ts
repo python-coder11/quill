@@ -50,37 +50,33 @@ test('assistant shows demo workflows and reverses a completed loop', async ({
   await expect(
     panel.getByText('Higher phishing risk', { exact: true }),
   ).toBeVisible();
-  await panel
-    .getByRole('checkbox', { name: 'Screen first-time senders' })
-    .check();
-  await expect(
-    panel.getByText('New sender', { exact: true }).first(),
-  ).toBeVisible();
+  const screening = panel.getByRole('checkbox', {
+    name: 'Screen first-time senders',
+  });
+  await screening.click();
+  await expect(screening).toBeChecked();
   const gateCard = panel
     .locator('article')
-    .filter({ hasText: 'The product photos are ready' })
-    .first();
-  if (await gateCard.count()) {
-    const initial = await (await page.request.get('/api/mail/threads')).json();
-    expect(
-      initial.items.some(
-        (item: { subject: string }) =>
-          item.subject === 'The product photos are ready',
-      ),
-    ).toBe(false);
-    await gateCard.getByRole('button', { name: 'Allow', exact: true }).click();
-    await expect(gateCard).toHaveCount(0);
-    const restored = await (await page.request.get('/api/mail/threads')).json();
-    expect(
-      restored.items.some(
-        (item: { subject: string }) =>
-          item.subject === 'The product photos are ready',
-      ),
-    ).toBe(true);
-  }
-  await panel
-    .getByRole('checkbox', { name: 'Screen first-time senders' })
-    .uncheck();
+    .filter({ hasText: 'The product photos are ready' });
+  await expect(gateCard).toBeVisible();
+  const initial = await (await page.request.get('/api/mail/threads')).json();
+  expect(
+    initial.items.some(
+      (item: { subject: string }) =>
+        item.subject === 'The product photos are ready',
+    ),
+  ).toBe(false);
+  await gateCard.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(gateCard).toHaveCount(0);
+  const restored = await (await page.request.get('/api/mail/threads')).json();
+  expect(
+    restored.items.some(
+      (item: { subject: string }) =>
+        item.subject === 'The product photos are ready',
+    ),
+  ).toBe(true);
+  await screening.click();
+  await expect(screening).not.toBeChecked();
   await panel.getByRole('button', { name: 'People', exact: true }).click();
   await expect(panel.getByRole('button', { name: /Maya Chen/ })).toBeVisible();
   await panel.getByRole('button', { name: 'Triage', exact: true }).click();

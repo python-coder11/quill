@@ -452,11 +452,11 @@ export async function assistantBoard(
 }
 
 export class AssistantProblem extends Error {
-  constructor(
-    readonly statusCode: 404 | 409 | 422,
-    message: string,
-  ) {
+  readonly statusCode: 404 | 409 | 422;
+
+  constructor(statusCode: 404 | 409 | 422, message: string) {
     super(message);
+    this.statusCode = statusCode;
   }
 }
 

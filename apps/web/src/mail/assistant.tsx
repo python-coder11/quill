@@ -441,7 +441,24 @@ export function AssistantPanel({
     void client.invalidateQueries({ queryKey: assistantKey });
     void client.invalidateQueries({ queryKey: ['threads'] });
   }
-  const mutation = useMutation({ mutationFn: postAction, onSuccess: refresh });
+  const mutation = useMutation({
+    mutationFn: postAction,
+    onMutate: (action) => {
+      if (action.kind !== 'settings') return;
+      void client.cancelQueries({ queryKey: assistantKey });
+      const previous = client.getQueryData<AssistantBoard>(assistantKey);
+      if (previous)
+        client.setQueryData(assistantKey, {
+          ...previous,
+          settings: action.settings,
+        });
+      return previous;
+    },
+    onError: (_error, _action, previous) => {
+      if (previous) client.setQueryData(assistantKey, previous);
+    },
+    onSuccess: refresh,
+  });
   const board = query.data;
   const triage = board?.triage.find((item) => !seen.includes(item.threadId));
   const person = board?.people.find((item) => item.address === address);
@@ -809,6 +826,7 @@ export function AssistantPanel({
                 <input
                   type="checkbox"
                   checked={board.settings.gate}
+                  disabled={mutation.isPending}
                   onChange={(event) =>
                     perform({
                       kind: 'settings',
