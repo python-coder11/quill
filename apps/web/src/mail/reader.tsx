@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type { ThreadDetail } from '@quill/shared';
 import {
   ChevronDown,
@@ -77,6 +78,8 @@ function fileData(blob: Blob) {
 
 export function ThreadMessages({
   thread,
+  actions,
+  context,
   summary,
   citedMessage,
   onSuggest,
@@ -86,6 +89,8 @@ export function ThreadMessages({
   onCompose,
 }: {
   thread: ThreadDetail;
+  actions?: ReactNode;
+  context?: ReactNode;
   summary?: string;
   citedMessage?: string;
   onSuggest: (messageId: string) => void;
@@ -108,6 +113,8 @@ export function ThreadMessages({
           {thread.mailboxEmail}
         </p>
       </header>
+      {actions}
+      {context}
       <ThreadInsights
         threadId={thread.id}
         summary={summary}
@@ -322,7 +329,11 @@ function MessageCard({
             </section>
           )}
           <div className="reader-actions">
-            <button type="button" onClick={() => onSuggest(message.id)}>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => onSuggest(message.id)}
+            >
               <Sparkles size={15} /> Smart reply
             </button>
             <button

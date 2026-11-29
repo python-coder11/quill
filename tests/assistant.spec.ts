@@ -23,20 +23,29 @@ test('assistant shows demo workflows and reverses a completed loop', async ({
   await expect(
     page.getByRole('heading', { name: 'Keys, inspection, and move-in day' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'The Brief', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'Quill assistant' });
+  const queue = page.getByRole('region', { name: 'Up next' });
+  await expect(queue.getByRole('heading', { name: 'Up next' })).toBeVisible();
   await expect(
-    panel.getByRole('heading', { name: /Needs a reply/ }),
+    page.getByRole('button', { name: 'Reply to conversation' }),
   ).toBeVisible();
-  await panel.getByRole('button', { name: 'Loops', exact: true }).click();
-  const loop = panel
-    .locator('article')
+  await queue.getByRole('button', { name: 'View queue' }).click();
+  await expect(
+    queue.getByRole('heading', { name: 'Needs a reply' }),
+  ).toBeVisible();
+  const loop = queue
+    .locator('.queue-line')
     .filter({ hasText: 'I’ll send the signed inventory' })
-    .filter({ hasText: 'I promised' });
+    .filter({ hasText: 'You promised' });
+  if (!(await loop.isVisible()))
+    await queue
+      .locator('summary')
+      .filter({ hasText: 'More follow-ups' })
+      .click();
   await expect(loop).toBeVisible();
-  await loop.getByRole('button', { name: 'Mark done' }).click();
-  await expect(loop.getByRole('button', { name: 'Reopen' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Activity', exact: true }).click();
+  await loop.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(loop).toHaveCount(0);
+  await queue.getByRole('button', { name: 'Activity and undo' }).click();
+  const panel = page.getByRole('dialog', { name: 'Quill assistant' });
   await panel
     .getByRole('button', { name: 'Undo', exact: true })
     .first()
@@ -145,4 +154,31 @@ test('Regret Guard pauses a send until the draft is reviewed', async ({
   ).toBe('draft');
   await guard.getByRole('button', { name: 'Send anyway' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('phone opens an inbox queue source and returns to the same queue', async ({
+  page,
+}) => {
+  expect(
+    (
+      await page.request.post('/api/auth/signup', { data: credentials() })
+    ).status(),
+  ).toBe(201);
+  expect((await page.request.post('/api/mail/accounts/demo')).ok()).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const queue = page.getByRole('region', { name: 'Up next' });
+  await queue.getByRole('button', { name: 'View queue' }).click();
+  const reply = queue.getByRole('region', { name: 'Replies' });
+  await expect(
+    reply.getByRole('button', { name: 'Draft reply' }).first(),
+  ).toBeVisible();
+  await reply.locator('.queue-source').first().click();
+  await expect(
+    page.getByRole('button', { name: 'Reply to conversation' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Back to inbox' }).click();
+  await expect(
+    queue.getByRole('button', { name: 'Back to inbox' }),
+  ).toBeVisible();
 });

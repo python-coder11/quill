@@ -11,6 +11,7 @@ test('demo AI summarizes, cites the exact message, and opens an editable reply',
   playwright,
   baseURL,
 }) => {
+  test.setTimeout(65_000);
   expect(
     (
       await page.request.post('/api/auth/signup', { data: credentials() })

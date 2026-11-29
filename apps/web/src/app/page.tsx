@@ -136,15 +136,12 @@ export default function Home() {
           <span className="brand-mark" aria-hidden="true" />
           Quill
         </div>
-        <div className="brand-grid" aria-hidden="true">
-          <div className="brand-orbit orbit-one" />
-          <div className="brand-orbit orbit-two" />
-          <div className="brand-orbit orbit-three" />
-          <div className="brand-orbit orbit-four" />
-          <div className="brand-glyph">
-            <i />
-            <i />
-            <i />
+        <div className="brand-intro">
+          <p>See what’s next in your inbox.</p>
+          <div className="brand-workflow" aria-hidden="true">
+            <span>Incoming mail</span>
+            <span>Up next</span>
+            <span>Reply or follow up</span>
           </div>
         </div>
       </aside>

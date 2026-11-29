@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  assistantBoardSchema,
   composePreferencesSchema,
   draftListSchema,
   draftSchema,
@@ -12,6 +13,7 @@ import {
 } from '@quill/shared';
 import type {
   Account,
+  AssistantAction,
   AssistantMessage,
   AssistantTab,
   Draft,
@@ -37,7 +39,8 @@ import {
   CircleAlert,
   Clock3,
   ListTodo,
-  PanelTop,
+  Reply,
+  Check,
   Command,
   FileText,
   Search,
@@ -73,6 +76,7 @@ import { CommandPalette } from './commands';
 import type { MailCommand } from './commands';
 import { ConnectDialog } from './connect';
 import { Avatar, displaySender, ThreadMessages } from './reader';
+import { Queue } from './work-queue';
 
 type Pane = 'inbox' | 'accounts' | 'reader';
 type Scope = { mailboxId?: string; folderId?: string };
@@ -143,6 +147,7 @@ function Workspace({
     createStore<Navigation>(() => ({ pane: 'inbox', scope: {} })),
   );
   const { pane, scope, selected } = useStore(nav);
+  const [queueExpanded, setQueueExpanded] = useState(false);
   const [connect, setConnect] = useState(false);
   const [oauthNotice, setOAuthNotice] = useState<string>();
   const [view, setView] = useState<'inbox' | 'drafts' | 'outbox'>('inbox');
@@ -302,6 +307,54 @@ function Workspace({
       for (const row of page.items) deduplicated.set(row.id, row);
     return [...deduplicated.values()];
   }, [list.data]);
+  const board = useQuery({
+    queryKey: assistantKey,
+    queryFn: ({ signal }) =>
+      mailRequest('/assistant', assistantBoardSchema, { signal }),
+    enabled: accountCount > 0,
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+  const queueAction = useMutation({
+    mutationFn: (action: AssistantAction) =>
+      mailRequest('/assistant/actions', okSchema, jsonRequest('POST', action)),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: assistantKey }),
+        client.invalidateQueries({ queryKey: ['threads'] }),
+      ]);
+    },
+    onError: fail,
+  });
+  const showQueue =
+    view === 'inbox' && !search && !scope.folderId && accountCount > 0;
+  const activeBoard = useMemo(() => {
+    if (!board.data || !scope.mailboxId) return board.data;
+    const matches = (source: AssistantMessage) =>
+      source.mailboxId === scope.mailboxId;
+    return {
+      ...board.data,
+      loops: board.data.loops.filter(({ source }) => matches(source)),
+      gate: board.data.gate.filter(({ source }) => matches(source)),
+      snoozed: board.data.snoozed.filter(({ source }) => matches(source)),
+      brief: {
+        reply: board.data.brief.reply.filter(matches),
+        deadlines: board.data.brief.deadlines.filter(({ source }) =>
+          matches(source),
+        ),
+      },
+      bundles: board.data.bundles
+        .map((bundle) => ({
+          ...bundle,
+          members: bundle.members.filter(({ source }) => matches(source)),
+        }))
+        .filter((bundle) => bundle.members.length),
+    };
+  }, [board.data, scope.mailboxId]);
+  function openSource(item: AssistantMessage) {
+    openThread(item.threadId);
+    setCitedMessage(item.id);
+  }
   const openId = view === 'inbox' ? (selected ?? rows[0]?.id) : undefined;
   const currentIndex = rows.findIndex(({ id }) => id === openId);
   const detail = useQuery({
@@ -333,6 +386,7 @@ function Workspace({
   }, [client, syncSignature]);
 
   function chooseScope(next: Scope) {
+    setQueueExpanded(false);
     setView('inbox');
     setSearch('');
     setSearchText('');
@@ -504,10 +558,16 @@ function Workspace({
       if (backup?.previous) client.setQueryData(backup.key, backup.previous);
       fail(error);
     },
-    onSettled: async () => client.invalidateQueries({ queryKey: ['threads'] }),
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['threads'] }),
+        client.invalidateQueries({ queryKey: assistantKey }),
+      ]);
+    },
   });
 
   function focusSearch() {
+    setQueueExpanded(false);
     setView('inbox');
     nav.setState({ pane: 'inbox' });
     requestAnimationFrame(() => searchInput.current?.focus());
@@ -580,6 +640,13 @@ function Workspace({
     { title: 'Compose preferences', run: () => setSettings(true) },
     { title: 'Ask Inbox', run: () => setAiDialog('ask') },
     { title: 'AI settings', run: () => setAiDialog('settings') },
+    {
+      title: 'Up next',
+      run: () => {
+        chooseScope({});
+        setQueueExpanded(true);
+      },
+    },
     { title: 'The Brief', run: () => setAssistant('brief') },
     { title: 'Open Loops', run: () => setAssistant('loops') },
     { title: 'Smart Bundles', run: () => setAssistant('bundles') },
@@ -685,7 +752,11 @@ function Workspace({
           <button
             type="button"
             className={
-              scope.mailboxId || scope.folderId || view !== 'inbox' || search
+              scope.mailboxId ||
+              scope.folderId ||
+              view !== 'inbox' ||
+              search ||
+              queueExpanded
                 ? 'nav-button'
                 : 'nav-button current'
             }
@@ -727,28 +798,18 @@ function Workspace({
             <span>AI settings</span>
           </button>
           <button
-            className="nav-button"
+            className={
+              showQueue && queueExpanded ? 'nav-button current' : 'nav-button'
+            }
+            aria-current={showQueue && queueExpanded ? 'page' : undefined}
             type="button"
-            onClick={() => setAssistant('brief')}
-          >
-            <PanelTop size={17} />
-            <span>The Brief</span>
-          </button>
-          <button
-            className="nav-button"
-            type="button"
-            onClick={() => setAssistant('loops')}
+            onClick={() => {
+              chooseScope({});
+              setQueueExpanded(true);
+            }}
           >
             <ListTodo size={17} />
-            <span>Open Loops</span>
-          </button>
-          <button
-            className="nav-button"
-            type="button"
-            onClick={() => setAssistant('triage')}
-          >
-            <Sparkles size={17} />
-            <span>Triage</span>
+            <span>Up next</span>
           </button>
           <div className="nav-heading">
             <h2>Mailboxes</h2>
@@ -951,150 +1012,184 @@ function Workspace({
             <span>Mailbox sync failed. Use Refresh to retry.</span>
           </div>
         )}
-        {view !== 'inbox' ? (
-          <div className="draft-list">
-            {drafts.isPending ? (
-              <div className="list-status">Loading drafts…</div>
-            ) : drafts.isError ? (
-              <div className="list-status">
-                <p>Couldn’t load drafts.</p>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => void drafts.refetch()}
-                >
-                  Try again
-                </button>
-              </div>
-            ) : (
-              (drafts.data ?? [])
-                .filter((draft) =>
+        {showQueue && (
+          <Queue
+            board={activeBoard}
+            failed={board.isError}
+            expanded={queueExpanded}
+            onExpand={setQueueExpanded}
+            open={openSource}
+            draft={(item, starter) =>
+              openCompose({
+                id: item.id,
+                mailboxId: item.mailboxId,
+                mode: 'reply',
+                starter,
+              })
+            }
+            complete={(item) =>
+              queueAction.mutate({
+                kind: 'loop',
+                messageId: item.source.id,
+                loop: item.kind,
+                done: true,
+              })
+            }
+            busy={queueAction.isPending}
+            navigate={setAssistant}
+            bundles={(threads, title) =>
+              queueAction.mutate({ kind: 'clear', threads, title })
+            }
+          />
+        )}
+        <div className="inbox-list-body" hidden={showQueue && queueExpanded}>
+          {view !== 'inbox' ? (
+            <div className="draft-list">
+              {drafts.isPending ? (
+                <div className="list-status">Loading drafts…</div>
+              ) : drafts.isError ? (
+                <div className="list-status">
+                  <p>Couldn’t load drafts.</p>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => void drafts.refetch()}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                (drafts.data ?? [])
+                  .filter((draft) =>
+                    view === 'drafts'
+                      ? draft.status === 'draft' || draft.status === 'failed'
+                      : draft.status !== 'draft',
+                  )
+                  .map((draft) => (
+                    <div className="draft-list-row" key={draft.id}>
+                      <FileText size={19} />
+                      <div>
+                        <strong>{draft.subject || '(No subject)'}</strong>
+                        <small>
+                          {draft.deliveryNote ??
+                            (draft.dueAt
+                              ? `Scheduled · ${new Date(draft.dueAt).toLocaleString()}`
+                              : draft.status === 'draft'
+                                ? draft.to.join(', ') || 'No recipients'
+                                : draft.status)}
+                        </small>
+                      </div>
+                      {draft.status === 'draft' || draft.status === 'failed' ? (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => openSavedDraft(draft.id)}
+                        >
+                          Edit draft
+                        </button>
+                      ) : draft.status === 'queued' ? (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={undo.isPending}
+                          onClick={() => undo.mutate(draft.id)}
+                        >
+                          Cancel send
+                        </button>
+                      ) : null}
+                    </div>
+                  ))
+              )}
+              {drafts.isSuccess &&
+                !(drafts.data ?? []).some((draft) =>
                   view === 'drafts'
                     ? draft.status === 'draft' || draft.status === 'failed'
                     : draft.status !== 'draft',
-                )
-                .map((draft) => (
-                  <div className="draft-list-row" key={draft.id}>
-                    <FileText size={19} />
-                    <div>
-                      <strong>{draft.subject || '(No subject)'}</strong>
-                      <small>
-                        {draft.deliveryNote ??
-                          (draft.dueAt
-                            ? `Scheduled · ${new Date(draft.dueAt).toLocaleString()}`
-                            : draft.status === 'draft'
-                              ? draft.to.join(', ') || 'No recipients'
-                              : draft.status)}
-                      </small>
-                    </div>
-                    {draft.status === 'draft' || draft.status === 'failed' ? (
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => openSavedDraft(draft.id)}
-                      >
-                        Edit draft
-                      </button>
-                    ) : draft.status === 'queued' ? (
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        disabled={undo.isPending}
-                        onClick={() => undo.mutate(draft.id)}
-                      >
-                        Cancel send
-                      </button>
-                    ) : null}
+                ) && (
+                  <div className="list-status">
+                    <h2>
+                      {view === 'drafts' ? 'No drafts' : 'Outbox is empty'}
+                    </h2>
                   </div>
-                ))
-            )}
-            {drafts.isSuccess &&
-              !(drafts.data ?? []).some((draft) =>
-                view === 'drafts'
-                  ? draft.status === 'draft' || draft.status === 'failed'
-                  : draft.status !== 'draft',
-              ) && (
-                <div className="list-status">
-                  <h2>{view === 'drafts' ? 'No drafts' : 'Outbox is empty'}</h2>
-                </div>
-              )}
-          </div>
-        ) : overview.isError || list.isError ? (
-          <div className="list-status">
-            <CircleAlert size={23} />
-            <h2>Couldn’t load mail</h2>
-            {search && list.error && <p>{list.error.message}</p>}
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() =>
-                void Promise.all([overview.refetch(), list.refetch()])
+                )}
+            </div>
+          ) : overview.isError || list.isError ? (
+            <div className="list-status">
+              <CircleAlert size={23} />
+              <h2>Couldn’t load mail</h2>
+              {search && list.error && <p>{list.error.message}</p>}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() =>
+                  void Promise.all([overview.refetch(), list.refetch()])
+                }
+              >
+                Try again
+              </button>
+            </div>
+          ) : empty ? (
+            <div className="list-status">
+              <Inbox size={27} />
+              <h2>No mailboxes yet</h2>
+              <p>Connect an account to get started.</p>
+              <button
+                className="secondary-button mobile-demo-button"
+                type="button"
+                onClick={() => setConnect(true)}
+              >
+                <Plus size={16} /> Connect mailbox
+              </button>
+              <button
+                className="secondary-button mobile-demo-button"
+                type="button"
+                onClick={() => addDemo.mutate()}
+                disabled={addDemo.isPending}
+              >
+                <FlaskConical size={16} />{' '}
+                {addDemo.isPending ? 'Preparing demo…' : 'Open demo mailbox'}
+              </button>
+            </div>
+          ) : overview.isPending || list.isPending ? (
+            <div className="list-status" role="status">
+              Loading conversations…
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="list-status">
+              <Inbox size={27} />
+              <h2>
+                {search
+                  ? 'No matches'
+                  : busyMailbox
+                    ? 'Checking for mail'
+                    : 'Nothing in this folder'}
+              </h2>
+              <p>
+                {busyMailbox
+                  ? 'Messages will appear as they sync.'
+                  : search
+                    ? 'Try a different term or filter.'
+                    : 'New messages will appear here.'}
+              </p>
+            </div>
+          ) : (
+            <ThreadList
+              key={`${scope.mailboxId ?? ''}:${scope.folderId ?? ''}:${search}`}
+              rows={rows}
+              selected={openId}
+              onOpen={openThread}
+              onArchive={
+                canArchive && !archive.isPending
+                  ? (id) => archive.mutate(id)
+                  : undefined
               }
-            >
-              Try again
-            </button>
-          </div>
-        ) : empty ? (
-          <div className="list-status">
-            <Inbox size={27} />
-            <h2>No mailboxes yet</h2>
-            <p>Connect an account to get started.</p>
-            <button
-              className="secondary-button mobile-demo-button"
-              type="button"
-              onClick={() => setConnect(true)}
-            >
-              <Plus size={16} /> Connect mailbox
-            </button>
-            <button
-              className="secondary-button mobile-demo-button"
-              type="button"
-              onClick={() => addDemo.mutate()}
-              disabled={addDemo.isPending}
-            >
-              <FlaskConical size={16} />{' '}
-              {addDemo.isPending ? 'Preparing demo…' : 'Open demo mailbox'}
-            </button>
-          </div>
-        ) : overview.isPending || list.isPending ? (
-          <div className="list-status" role="status">
-            Loading conversations…
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="list-status">
-            <Inbox size={27} />
-            <h2>
-              {search
-                ? 'No matches'
-                : busyMailbox
-                  ? 'Checking for mail'
-                  : 'Nothing in this folder'}
-            </h2>
-            <p>
-              {busyMailbox
-                ? 'Messages will appear as they sync.'
-                : search
-                  ? 'Try a different term or filter.'
-                  : 'New messages will appear here.'}
-            </p>
-          </div>
-        ) : (
-          <ThreadList
-            key={`${scope.mailboxId ?? ''}:${scope.folderId ?? ''}:${search}`}
-            rows={rows}
-            selected={openId}
-            onOpen={openThread}
-            onArchive={
-              canArchive && !archive.isPending
-                ? (id) => archive.mutate(id)
-                : undefined
-            }
-            onWarm={(id) => void client.prefetchQuery(threadQuery(id))}
-            next={list.hasNextPage}
-            nextPending={list.isFetchingNextPage}
-            onNext={() => void list.fetchNextPage()}
-          />
-        )}
+              onWarm={(id) => void client.prefetchQuery(threadQuery(id))}
+              next={list.hasNextPage}
+              nextPending={list.isFetchingNextPage}
+              onNext={() => void list.fetchNextPage()}
+            />
+          )}
+        </div>
       </section>
 
       <section className="reader-column" aria-label="Conversation">
@@ -1114,34 +1209,6 @@ function Workspace({
           </div>
           {currentIndex >= 0 && (
             <div className="reader-steps">
-              {canArchive && openId && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Snooze conversation"
-                  title="Snooze conversation"
-                  onClick={() =>
-                    setSnooze({
-                      id: openId,
-                      sender: detail.data?.messages.at(-1)?.senderAddress,
-                    })
-                  }
-                >
-                  <Clock3 size={18} />
-                </button>
-              )}
-              {canArchive && openId && (
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Archive conversation"
-                  title="Archive conversation (E)"
-                  disabled={archive.isPending}
-                  onClick={() => archive.mutate(openId)}
-                >
-                  <Archive size={18} />
-                </button>
-              )}
               <button
                 className="icon-button"
                 aria-label="Previous conversation"
@@ -1214,6 +1281,95 @@ function Workspace({
             key={detail.data.id}
             thread={detail.data}
             summary={rows.find(({ id }) => id === detail.data?.id)?.summary}
+            actions={(() => {
+              const source =
+                detail.data.messages.find(
+                  (message) => message.id === citedMessage,
+                ) ?? detail.data.messages.at(-1);
+              const threadId = detail.data.id;
+              return (
+                source && (
+                  <div
+                    className="reader-actionbar"
+                    aria-label="Conversation actions"
+                  >
+                    <button
+                      type="button"
+                      className="action-button"
+                      aria-label="Reply to conversation"
+                      onClick={() =>
+                        openCompose({ id: source.id, mode: 'reply' })
+                      }
+                    >
+                      <Reply size={16} /> Reply
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      aria-label="Snooze conversation"
+                      onClick={() =>
+                        setSnooze({
+                          id: threadId,
+                          sender: source.senderAddress,
+                        })
+                      }
+                    >
+                      <Clock3 size={16} /> Snooze
+                    </button>
+                    {canArchive && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        aria-label="Archive conversation"
+                        disabled={archive.isPending}
+                        onClick={() => archive.mutate(threadId)}
+                      >
+                        <Archive size={16} /> Archive
+                      </button>
+                    )}
+                  </div>
+                )
+              );
+            })()}
+            context={(() => {
+              const loop = board.data?.loops.find(
+                (item) =>
+                  item.source.threadId === detail.data?.id &&
+                  item.status !== 'done' &&
+                  (item.kind === 'promised' || item.kind === 'waiting'),
+              );
+              return (
+                loop && (
+                  <div className="reader-loop">
+                    <ListTodo size={17} />
+                    <div>
+                      <strong>
+                        {loop.kind === 'promised'
+                          ? 'You promised'
+                          : 'Waiting on a reply'}
+                        {loop.status === 'overdue' ? ' · Overdue' : ''}
+                      </strong>
+                      <p>{loop.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="queue-action"
+                      disabled={queueAction.isPending}
+                      onClick={() =>
+                        queueAction.mutate({
+                          kind: 'loop',
+                          messageId: loop.source.id,
+                          loop: loop.kind,
+                          done: true,
+                        })
+                      }
+                    >
+                      <Check size={15} /> Done
+                    </button>
+                  </div>
+                )
+              );
+            })()}
             citedMessage={citedMessage}
             onSuggest={(messageId) =>
               setSuggestions({ threadId: detail.data!.id, messageId })
@@ -1262,15 +1418,6 @@ function Workspace({
         >
           <FolderIcon size={20} /> Mailboxes
         </button>
-        <button type="button" onClick={() => setAssistant('brief')}>
-          <PanelTop size={20} /> Brief
-        </button>
-        <button type="button" onClick={() => setAssistant('triage')}>
-          <Sparkles size={20} /> Triage
-        </button>
-        <button type="button" onClick={() => setAssistant('loops')}>
-          <ListTodo size={20} /> Loops
-        </button>
         <button type="button" onClick={focusSearch}>
           <Search size={20} /> Search
         </button>
@@ -1295,9 +1442,8 @@ function Workspace({
           close={() => setAssistant(undefined)}
           open={(item: AssistantMessage) => {
             setAssistant(undefined);
-            chooseScope({ mailboxId: item.mailboxId });
-            openThread(item.threadId);
-            setCitedMessage(item.id);
+            if (view !== 'inbox') chooseScope({ mailboxId: item.mailboxId });
+            openSource(item);
           }}
           compose={(item, starter) => {
             openCompose({
@@ -1330,6 +1476,12 @@ function Workspace({
           mailboxes={overview.data?.mailboxes ?? []}
           mailboxId={scope.mailboxId}
           close={() => setAiDialog(null)}
+          onCitation={(threadId, messageId) => {
+            setAiDialog(null);
+            if (view !== 'inbox') chooseScope({});
+            openThread(threadId);
+            setCitedMessage(messageId);
+          }}
         />
       )}
       {aiDialog === 'settings' && (
@@ -1536,7 +1688,7 @@ function ThreadList({
     count: rows.length + Number(next),
     getScrollElement: () => scroller.current,
     getItemKey: (index) => rows[index]?.id ?? 'next',
-    estimateSize: () => 98,
+    estimateSize: () => 84,
     overscan: 5,
   });
   return (

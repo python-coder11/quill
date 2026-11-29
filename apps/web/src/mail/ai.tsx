@@ -97,10 +97,12 @@ export function AskInbox({
   mailboxes,
   mailboxId,
   close,
+  onCitation,
 }: {
   mailboxes: Mailbox[];
   mailboxId?: string;
   close: () => void;
+  onCitation: (threadId: string, messageId: string) => void;
 }) {
   const [question, setQuestion] = useState('');
   const [mode, setMode] = useState<'ask' | 'search'>('ask');
@@ -188,6 +190,17 @@ export function AskInbox({
                 <li key={citation.messageId}>
                   <a
                     href={`/?thread=${citation.threadId}&message=${citation.messageId}`}
+                    onClick={(event) => {
+                      if (
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      onCitation(citation.threadId, citation.messageId);
+                    }}
                   >
                     <span>{citation.subject || '(No subject)'}</span>
                     <time dateTime={citation.receivedAt}>
