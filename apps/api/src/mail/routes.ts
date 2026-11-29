@@ -1,3 +1,4 @@
+import { assistantRoutes } from './assistant.js';
 import { aiRoutes } from './ai.js';
 import { archiveThread } from './actions.js';
 import { composeRoutes } from './compose.js';
@@ -78,6 +79,7 @@ export const mailRoutes: FastifyPluginAsyncZod<Options> = async (
   });
 
   app.register(aiRoutes, { prefix: '/ai', db });
+  app.register(assistantRoutes, { prefix: '/assistant', db });
 
   app.register(composeRoutes, {
     db,

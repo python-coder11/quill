@@ -1,3 +1,4 @@
+import { assistantSettings, regretIssues } from '@quill/mail-store/assistant';
 import { ownedAiJob } from '@quill/mail-store/ai';
 import { safeImageType, sanitizeEmailHtml } from '@quill/email-providers';
 import {
@@ -26,6 +27,7 @@ import {
   draftSendJob,
   draftSendOptions,
   errorSchema,
+  sendCheckSchema,
   maxAttachmentBytes,
   maxDraftBytes,
   okSchema,
@@ -172,7 +174,8 @@ export const composeRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      const { mailboxId, sourceMessageId, mode, suggestion } = request.body;
+      const { mailboxId, sourceMessageId, mode, suggestion, starter } =
+        request.body;
       const userId = request.quillUserId;
       const [mailbox] = await db
         .select({ email: mailboxAccounts.email })
@@ -241,7 +244,16 @@ export const composeRoutes: FastifyPluginAsyncZod<{
           : '';
       const preferences = await composePreferences(db, userId);
       const [body, html] = createQuotedBody(preferences.signature, quote);
-      let suggestedText = '';
+      let suggestedText =
+        starter === 'follow-up'
+          ? 'Hi,\n\nI’m following up on this conversation. Could you share an update when you have a chance?\n\nThanks!'
+          : starter === 'delegate'
+            ? 'Hi,\n\nCould you take a look at the note below and let me know what you think?\n\nThanks!'
+            : starter === 'triage-reply'
+              ? /\?/.test(source?.bodyText.slice(0, 1500) ?? '')
+                ? 'Thanks for checking in. Let me take a look at your question and get back to you.'
+                : 'Thanks for the update. I appreciate you keeping me in the loop.'
+              : '';
       if (suggestion) {
         const job = await ownedAiJob(db, userId, suggestion.jobId);
         if (
@@ -383,6 +395,88 @@ export const composeRoutes: FastifyPluginAsyncZod<{
     },
   );
 
+  async function checkDraft(
+    userId: string,
+    draftId: string,
+    revision: number,
+    hour?: number,
+  ) {
+    const [draft] = await db
+      .select()
+      .from(drafts)
+      .where(
+        and(
+          scope(userId, draftId),
+          editableDraft,
+          eq(drafts.revision, revision),
+        ),
+      );
+    if (!draft) throw conflict();
+    if (!(await assistantSettings(db, userId)).guard) return [];
+    const [file] = await db
+      .select({ id: draftAttachments.id })
+      .from(draftAttachments)
+      .where(
+        and(
+          eq(draftAttachments.draftId, draftId),
+          eq(draftAttachments.inline, false),
+        ),
+      )
+      .limit(1);
+    const [source] = draft.sourceMessageId
+      ? await db
+          .select({
+            text: sql<string>`left(${messages.bodyText}, 3000)`,
+            address: messages.senderAddress,
+            replyTo: messages.replyTo,
+          })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.id, draft.sourceMessageId),
+              eq(messages.mailboxId, draft.mailboxId),
+            ),
+          )
+      : [];
+    return regretIssues({
+      text: draft.text,
+      to: draft.to,
+      cc: draft.cc,
+      bcc: draft.bcc,
+      mode: draft.mode ?? 'new',
+      files: file ? 1 : 0,
+      sourceText: source?.text,
+      expected: source?.replyTo.length
+        ? source.replyTo
+        : source?.address
+          ? [source.address]
+          : [],
+      hour,
+    });
+  }
+
+  app.post(
+    '/drafts/:draftId/send-check',
+    {
+      schema: {
+        params: ids,
+        body: z.object({
+          revision: z.number().int().positive(),
+          hour: z.number().int().min(0).max(23).optional(),
+        }),
+        response: { 200: sendCheckSchema, ...errors },
+      },
+    },
+    async ({ quillUserId, params, body }) => ({
+      issues: await checkDraft(
+        quillUserId,
+        params.draftId,
+        body.revision,
+        body.hour,
+      ),
+    }),
+  );
+
   app.post(
     '/drafts/:draftId/send',
     {
@@ -402,7 +496,13 @@ export const composeRoutes: FastifyPluginAsyncZod<{
     async (request) => {
       const id = request.params.draftId;
       const userId = request.quillUserId;
-      const { revision, scheduledFor } = request.body;
+      const { revision, scheduledFor, guardOverride } = request.body;
+      if (!guardOverride && (await checkDraft(userId, id, revision)).length) {
+        throw new MailProblem(
+          422,
+          'Review Regret Guard before sending this draft.',
+        );
+      }
       const preferences = await composePreferences(db, userId);
       const due = Date.now() + preferences.undoSeconds * 1000;
       const scheduled = scheduledFor ? new Date(scheduledFor).getTime() : due;

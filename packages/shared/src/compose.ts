@@ -60,14 +60,17 @@ export const draftCreateSchema = z
     mailboxId: fields.mailboxId,
     sourceMessageId: z.uuid().optional(),
     mode: z.enum(['reply', 'reply-all', 'forward']).optional(),
+    starter: z.enum(['follow-up', 'delegate', 'triage-reply']).optional(),
     suggestion: z
       .object({ jobId: z.uuid(), index: z.number().int().min(0).max(2) })
       .optional(),
   })
   .refine(
-    ({ sourceMessageId, mode, suggestion }) =>
+    ({ sourceMessageId, mode, suggestion, starter }) =>
       Boolean(sourceMessageId) === Boolean(mode) &&
-      (!suggestion || mode === 'reply'),
+      (!suggestion || mode === 'reply') &&
+      (!starter ||
+        (starter === 'delegate' ? mode === 'forward' : mode === 'reply')),
   );
 export const draftEditSchema = z.object({
   ...fields,
@@ -76,6 +79,7 @@ export const draftEditSchema = z.object({
 export const sendDraftSchema = z.object({
   revision: z.number().int().positive(),
   scheduledFor: z.iso.datetime().optional(),
+  guardOverride: z.boolean().optional(),
 });
 export const draftFileUploadSchema = z.object({
   filename: noNul(240)

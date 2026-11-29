@@ -1,3 +1,4 @@
+import { wakeSnoozes } from '@quill/mail-store/assistant';
 import { startAiWorker } from './ai.js';
 import { createServer } from 'node:http';
 import {
@@ -168,6 +169,8 @@ let schedulerTimer: NodeJS.Timeout | undefined;
 let schedulerRun: Promise<void> | undefined;
 let deliveryScheduler: NodeJS.Timeout | undefined;
 let deliveryRun: Promise<void> | undefined;
+let snoozeTimer: NodeJS.Timeout | undefined;
+let snoozeRun: Promise<void> | undefined;
 function scheduleDelivery() {
   deliveryRun = (async () => {
     const due = await db
@@ -298,8 +301,17 @@ function runScheduler() {
         schedulerTimer = setTimeout(runScheduler, schedulerInterval);
     });
 }
+function scheduleSnoozes() {
+  snoozeRun = wakeSnoozes(db)
+    .catch(() => console.warn('Snooze evaluation will retry'))
+    .finally(() => {
+      if (!stopping) snoozeTimer = setTimeout(scheduleSnoozes, 5000);
+    });
+}
+
 runScheduler();
 scheduleDelivery();
+scheduleSnoozes();
 
 const server = createServer(async (request, response) => {
   if (request.method !== 'GET' || request.url !== '/health') {
@@ -327,8 +339,9 @@ async function shutdown() {
   server.close();
   clearTimeout(schedulerTimer);
   clearTimeout(deliveryScheduler);
+  clearTimeout(snoozeTimer);
   for (const controller of watchers.values()) controller.abort();
-  await Promise.all([schedulerRun, deliveryRun]);
+  await Promise.all([schedulerRun, deliveryRun, snoozeRun]);
   await Promise.all([worker.close(), deliveryWorker.close(), stopAi()]);
   await Promise.all([queue.close(), deliveryQueue.close()]);
   queueConnection.disconnect();

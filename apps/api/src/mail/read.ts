@@ -1,3 +1,4 @@
+import { assistantInboxFilter } from '@quill/mail-store/assistant';
 import { readSummaries } from '@quill/mail-store/ai';
 import { sanitizeEmailHtml } from '@quill/email-providers';
 import type { Database } from '@quill/mail-store';
@@ -19,6 +20,7 @@ import {
   exists,
   inArray,
   isNotNull,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -93,10 +95,18 @@ export async function listThreads(
   const scope = [
     eq(mailboxAccounts.userId, userId),
     query.folderId
-      ? eq(folders.id, query.folderId)
+      ? and(
+          eq(folders.id, query.folderId),
+          query.search
+            ? undefined
+            : or(
+                sql`${folders.role} is distinct from 'inbox'`,
+                assistantInboxFilter(userId),
+              ),
+        )
       : query.search
         ? undefined
-        : eq(folders.role, 'inbox'),
+        : and(eq(folders.role, 'inbox'), assistantInboxFilter(userId)),
     ...searchConditions(db, query.search),
     query.mailboxId ? eq(mailboxAccounts.id, query.mailboxId) : undefined,
   ];

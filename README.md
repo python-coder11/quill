@@ -182,7 +182,30 @@ in its own database and clears private results, embeddings, and profiles when
 you disable private AI. The 30-day usage view shows estimated token charges
 for validated provider responses. [OpenAI API data controls](https://platform.openai.com/docs/guides/your-data)
 
+## Inbox assistant
+
+Open **The Brief** to find replies, commitments, dates, and collapsed digests.
+Use the assistant’s tabs to review Open Loops, correct a Smart Bundle, triage
+mail, screen senders in Gate, check snoozes, or browse People. Activity shows
+reversible actions and switches for individual checks.
+
+Phase 4 checks run inside Quill. They use explainable rules over recent mail
+and mailbox metadata, so date, risk, and tone flags can miss context. Gate
+screening is opt-in and holds mail in Quill while leaving provider folders
+alone. Clearing a noise bundle hides the current conversations in Quill’s
+inbox and appears in Activity for undo. A new message can bring the conversation
+back. Triage archive uses the provider’s archive action. For newly imported
+subscriptions with an HTTPS unsubscribe header, Quill shows the destination
+and lets you open the provider’s form. The demo uses a local mute action.
+
+Snoozes resurface at their chosen time, after a matching reply or its fallback,
+or when Quill gains focus on a laptop-sized device with a mouse or trackpad.
+“No reply” snoozes return to the inbox early when the reply arrives and fall
+back to the selected deadline otherwise. Undoing an automated resurface pauses
+it for at least another day. Regret Guard reviews saved drafts without sending
+them. Its suggested wording is editable and the sender makes the final call.
+
 ## Next phase
 
-Phase 4 adds Open Loops, Smart Bundles, the Brief, Triage Mode, the Bouncer,
-contextual snooze, Regret Guard, and People.
+Phase 5 adds Gmail and Microsoft OAuth, performance and security hardening,
+and a generated client and plan for iOS.

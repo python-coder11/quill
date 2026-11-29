@@ -10,7 +10,15 @@ import {
   threadDetailSchema,
   threadPageSchema,
 } from '@quill/shared';
-import type { Account, Draft, Folder, Mailbox, ThreadRow } from '@quill/shared';
+import type {
+  Account,
+  AssistantMessage,
+  AssistantTab,
+  Draft,
+  Folder,
+  Mailbox,
+  ThreadRow,
+} from '@quill/shared';
 import {
   QueryClient,
   QueryClientProvider,
@@ -27,6 +35,9 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  Clock3,
+  ListTodo,
+  PanelTop,
   Command,
   FileText,
   Search,
@@ -49,6 +60,12 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { jsonRequest, mailRequest } from './api';
+import {
+  AssistantPanel,
+  SnoozeDialog,
+  assistantKey,
+  useDesktopSnoozes,
+} from './assistant';
 import { AiSettingsDialog, AskInbox, ReplySuggestions } from './ai';
 import { Composer, ComposeSettings } from './composer';
 import { CommandPalette } from './commands';
@@ -133,6 +150,12 @@ function Workspace({
   const [composer, setComposer] = useState<Draft | null>(null);
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
+  useDesktopSnoozes();
+  const [assistant, setAssistant] = useState<AssistantTab>();
+  const [snooze, setSnooze] = useState<{
+    id: string;
+    sender?: string | null;
+  }>();
   const [aiDialog, setAiDialog] = useState<'ask' | 'settings' | null>(null);
   const [suggestions, setSuggestions] = useState<{
     threadId: string;
@@ -381,10 +404,12 @@ function Workspace({
     id: string;
     mode: 'reply' | 'reply-all' | 'forward';
     suggestion?: { jobId: string; index: number };
+    mailboxId?: string;
+    starter?: 'follow-up' | 'delegate' | 'triage-reply';
   }) {
     if (overview.isPending) return;
     const mailboxId = source
-      ? detail.data?.mailboxId
+      ? (source.mailboxId ?? detail.data?.mailboxId)
       : (scopedMailbox?.id ?? overview.data?.mailboxes[0]?.id);
     if (!mailboxId) {
       setConnect(true);
@@ -400,6 +425,7 @@ function Workspace({
         sourceMessageId: source?.id,
         mode: source?.mode,
         suggestion: source?.suggestion,
+        starter: source?.starter,
       }),
     )
       .then(setComposer, fail)
@@ -535,6 +561,14 @@ function Workspace({
     { title: 'Compose preferences', run: () => setSettings(true) },
     { title: 'Ask Inbox', run: () => setAiDialog('ask') },
     { title: 'AI settings', run: () => setAiDialog('settings') },
+    { title: 'The Brief', run: () => setAssistant('brief') },
+    { title: 'Open Loops', run: () => setAssistant('loops') },
+    { title: 'Smart Bundles', run: () => setAssistant('bundles') },
+    { title: 'Triage Mode', run: () => setAssistant('triage') },
+    { title: 'Gate', run: () => setAssistant('gate') },
+    { title: 'Snoozed', run: () => setAssistant('snoozed') },
+    { title: 'People', run: () => setAssistant('people') },
+    { title: 'AI activity', run: () => setAssistant('activity') },
   ];
   const activeCommands = useRef(commands);
   activeCommands.current = commands;
@@ -673,6 +707,30 @@ function Workspace({
             <Settings2 size={17} />
             <span>AI settings</span>
           </button>
+          <button
+            className="nav-button"
+            type="button"
+            onClick={() => setAssistant('brief')}
+          >
+            <PanelTop size={17} />
+            <span>The Brief</span>
+          </button>
+          <button
+            className="nav-button"
+            type="button"
+            onClick={() => setAssistant('loops')}
+          >
+            <ListTodo size={17} />
+            <span>Open Loops</span>
+          </button>
+          <button
+            className="nav-button"
+            type="button"
+            onClick={() => setAssistant('triage')}
+          >
+            <Sparkles size={17} />
+            <span>Triage</span>
+          </button>
           <div className="nav-heading">
             <h2>Mailboxes</h2>
             <button
@@ -776,6 +834,14 @@ function Workspace({
             <h1>{title}</h1>
           </div>
           <div className="column-tools">
+            <button
+              className="icon-button icon-outlined mobile-compose"
+              aria-label="Compose"
+              type="button"
+              onClick={() => openCompose()}
+            >
+              <SquarePen size={17} />
+            </button>
             <button
               className="icon-button icon-outlined"
               aria-label="Command palette"
@@ -1019,6 +1085,22 @@ function Workspace({
             <div className="reader-steps">
               {canArchive && openId && (
                 <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Snooze conversation"
+                  title="Snooze conversation"
+                  onClick={() =>
+                    setSnooze({
+                      id: openId,
+                      sender: detail.data?.messages.at(-1)?.senderAddress,
+                    })
+                  }
+                >
+                  <Clock3 size={18} />
+                </button>
+              )}
+              {canArchive && openId && (
+                <button
                   className="icon-button"
                   type="button"
                   aria-label="Archive conversation"
@@ -1149,17 +1231,56 @@ function Workspace({
         >
           <FolderIcon size={20} /> Mailboxes
         </button>
+        <button type="button" onClick={() => setAssistant('brief')}>
+          <PanelTop size={20} /> Brief
+        </button>
+        <button type="button" onClick={() => setAssistant('triage')}>
+          <Sparkles size={20} /> Triage
+        </button>
+        <button type="button" onClick={() => setAssistant('loops')}>
+          <ListTodo size={20} /> Loops
+        </button>
         <button type="button" onClick={focusSearch}>
           <Search size={20} /> Search
         </button>
-        <button type="button" onClick={() => setAiDialog('ask')}>
-          <Sparkles size={20} /> Ask
-        </button>
-        <button type="button" onClick={() => openCompose()}>
-          <SquarePen size={20} /> Compose
-        </button>
       </nav>
 
+      {assistant && (
+        <AssistantPanel
+          initial={assistant}
+          close={() => setAssistant(undefined)}
+          open={(item: AssistantMessage) => {
+            setAssistant(undefined);
+            chooseScope({ mailboxId: item.mailboxId });
+            openThread(item.threadId);
+            setCitedMessage(item.id);
+          }}
+          compose={(item, starter) => {
+            openCompose({
+              id: item.id,
+              mailboxId: item.mailboxId,
+              mode: starter === 'delegate' ? 'forward' : 'reply',
+              starter,
+            });
+          }}
+          archive={async (id) => {
+            await archive.mutateAsync(id);
+          }}
+        />
+      )}
+      {snooze && (
+        <SnoozeDialog
+          threadId={snooze.id}
+          sender={snooze.sender}
+          close={() => setSnooze(undefined)}
+          saved={() => {
+            setSnooze(undefined);
+            nav.setState({ selected: undefined, pane: 'inbox' });
+            void client.invalidateQueries({ queryKey: ['threads'] });
+            void client.invalidateQueries({ queryKey: assistantKey });
+          }}
+        />
+      )}
       {aiDialog === 'ask' && (
         <AskInbox
           mailboxes={overview.data?.mailboxes ?? []}

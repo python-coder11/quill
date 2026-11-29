@@ -167,6 +167,7 @@ export const messages = pgTable(
     ),
     embedding: vector('embedding', { dimensions: 1536 }),
     embeddingModel: text('embedding_model'),
+    unsubscribeUrl: text('unsubscribe_url'),
   },
   (table) => [
     foreignKey({
@@ -420,4 +421,46 @@ export const aiStyleProfiles = pgTable(
     profile: jsonb('profile').notNull().$type<StyleProfile>(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.mailboxId] })],
+);
+
+export const assistantState = pgTable(
+  'assistant_state',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value'),
+    revision: uuid('revision').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.kind, table.key] })],
+);
+
+export const assistantActivity = pgTable(
+  'assistant_activity',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    changes: jsonb('changes').notNull().$type<
+      {
+        kind: string;
+        key: string;
+        before: unknown;
+        beforeRevision?: string;
+        revision: string | null;
+      }[]
+    >(),
+    createdAt: date('created_at').notNull().defaultNow(),
+    undone: boolean('undone').notNull().default(false),
+  },
+  (table) => [
+    index('assistant_activity_owner_date_idx').on(
+      table.userId,
+      table.createdAt.desc(),
+    ),
+  ],
 );

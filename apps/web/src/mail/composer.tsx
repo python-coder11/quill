@@ -7,8 +7,15 @@ import {
   draftSchema,
   maxAttachmentBytes,
   okSchema,
+  sendCheckSchema,
 } from '@quill/shared';
-import type { Draft, DraftEdit, DraftFile, Mailbox } from '@quill/shared';
+import type {
+  Draft,
+  DraftEdit,
+  DraftFile,
+  GuardIssue,
+  Mailbox,
+} from '@quill/shared';
 import Image from '@tiptap/extension-image';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -87,6 +94,10 @@ export function Composer({
   const [status, setStatus] = useState('Saved');
   const [busy, setBusy] = useState(false);
   const [changedBody, setChangedBody] = useState(0);
+  const [guard, setGuard] = useState<{
+    revision: number;
+    issues: GuardIssue[];
+  }>();
   const [schedule, setSchedule] = useState(false);
   const [when, setWhen] = useState('');
   const formSnapshot = useRef({ mailbox, to, cc, bcc, subject });
@@ -197,7 +208,10 @@ export function Composer({
     return () => clearTimeout(wait);
   }, [to, cc, bcc, subject, mailbox, changedBody, editor, busy]);
 
-  async function finish(action: 'send' | 'close' | 'discard') {
+  async function finish(
+    action: 'send' | 'close' | 'discard',
+    reviewed = false,
+  ) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -222,12 +236,29 @@ export function Composer({
         throw new Error('Add a recipient before sending.');
       const saved = await latestSave.current();
       if (action === 'close') return close();
+      const override = Boolean(reviewed && guard?.revision === saved.revision);
+      if (!override) {
+        const { issues } = await mailRequest(
+          `/drafts/${saved.id}/send-check`,
+          sendCheckSchema,
+          jsonRequest('POST', {
+            revision: saved.revision,
+            hour: new Date().getHours(),
+          }),
+        );
+        if (issues.length) {
+          setGuard({ revision: saved.revision, issues });
+          setBusy(false);
+          return;
+        }
+      }
       const next = await mailRequest(
         `/drafts/${saved.id}/send`,
         draftSchema,
         jsonRequest('POST', {
           revision: saved.revision,
           scheduledFor: slot?.toISOString(),
+          guardOverride: override,
         }),
       );
       queued(next);
@@ -455,6 +486,85 @@ export function Composer({
             onChange={(event) => setWhen(event.target.value)}
           />
         </label>
+      )}
+      {guard && (
+        <section className="regret-guard" aria-label="Regret Guard">
+          <div className="assistant-row">
+            <strong>Regret Guard</strong>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Dismiss review"
+              onClick={() => setGuard(undefined)}
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <ul>
+            {guard.issues.map((issue) => (
+              <li key={issue.kind}>
+                {issue.text}
+                {issue.rewrite && (
+                  <button
+                    type="button"
+                    className="assistant-minor"
+                    onClick={() => {
+                      const content = issue
+                        .rewrite!.split(/\n/)
+                        .map(
+                          (line) =>
+                            '<p>' +
+                            line.replace(
+                              /[&<>]/g,
+                              (char) =>
+                                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[
+                                  char
+                                ]!,
+                            ) +
+                            '</p>',
+                        )
+                        .join('');
+                      editor?.commands.setContent(content);
+                      setGuard(undefined);
+                    }}
+                  >
+                    Apply suggested wording
+                  </button>
+                )}
+                {issue.kind === 'overnight' && (
+                  <button
+                    type="button"
+                    className="assistant-minor"
+                    onClick={() => {
+                      const morning = new Date();
+                      morning.setHours(9, 0, 0, 0);
+                      if (+morning <= Date.now())
+                        morning.setDate(morning.getDate() + 1);
+                      setWhen(
+                        new Date(
+                          +morning - morning.getTimezoneOffset() * 60_000,
+                        )
+                          .toISOString()
+                          .slice(0, 16),
+                      );
+                      setSchedule(true);
+                    }}
+                  >
+                    Set send time to 9 AM
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => void finish('send', true)}
+          >
+            {schedule ? 'Schedule anyway' : 'Send anyway'}
+          </button>
+        </section>
       )}
       {initial.deliveryNote && (
         <p className="compose-error" role="status">

@@ -67,6 +67,7 @@ export interface SyncedMessage {
   recipients: string[];
   subject: string;
   bodyText: string;
+  unsubscribeUrl?: string | null;
   sanitizedHtml: string | null;
   receivedAt: Date;
   attachments: SyncedAttachment[];
@@ -127,6 +128,34 @@ export function messageContentKey(keyParts: {
       ]),
     )
     .digest('hex');
+}
+
+export function unsubscribeLink(header: unknown) {
+  const value =
+    typeof header === 'string'
+      ? header
+      : header &&
+          typeof header === 'object' &&
+          'value' in header &&
+          typeof header.value === 'string'
+        ? header.value
+        : '';
+  const candidate = value.match(/<([^<>]+)>/g) ?? [value];
+  for (const raw of candidate) {
+    try {
+      const url = new URL(raw.replace(/^<|>$/g, '').trim());
+      if (
+        url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        url.href.length <= 2048
+      )
+        return url.href;
+    } catch {
+      // Ignore malformed metadata.
+    }
+  }
+  return null;
 }
 
 export async function parseMessage(
@@ -214,6 +243,11 @@ export async function parseMessage(
       : (input.fallback?.recipients ?? []),
     subject: subject.replaceAll('\u0000', ''),
     bodyText,
+    unsubscribeUrl: unsubscribeLink(
+      parsed?.headerLines
+        .find(({ key }) => key === 'list-unsubscribe')
+        ?.line.replace(/^[^:]+:\s*/, ''),
+    ),
     sanitizedHtml: sanitizedHtml?.replaceAll('\u0000', '') ?? null,
     receivedAt: input.receivedAt,
     attachments,
